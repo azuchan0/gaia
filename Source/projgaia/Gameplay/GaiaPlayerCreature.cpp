@@ -2,6 +2,7 @@
 #include "Gameplay/GaiaPlayerCreature.h"
 
 #include "Camera/CameraComponent.h"
+#include "Core/GaiaEcosystemSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
@@ -70,6 +71,10 @@ void AGaiaPlayerCreature::ChooseMutation(int32 Index)
 	PendingChoices.Reset();
 	PendingLevelUps = FMath::Max(0, PendingLevelUps - 1);
 	ApplyMutation(Chosen);
+	if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
+	{
+		Eco->PushEvent(FString::Printf(TEXT("Votre creature (Nv%d) mute : %s"), Level, *Chosen.DisplayName.ToString()), SpeciesId, 2);
+	}
 	if (PendingLevelUps > 0)
 	{
 		RollPendingChoices();

@@ -80,6 +80,12 @@ public:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Gaia|IA")
 	TArray<float> LastBrainOutputs;
 
+	/** Prepare le cerveau sans posseder de creature (pilote automatique du joueur). */
+	void InitBrain();
+
+	/** Un cycle de decision pour une creature donnee : la sienne, ou celle du joueur en mode automatique. */
+	void ThinkFor(AGaiaCreature* Self);
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnPossess(APawn* InPawn) override;

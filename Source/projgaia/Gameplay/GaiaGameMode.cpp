@@ -362,6 +362,10 @@ void AGaiaGameMode::ExportAll()
 void AGaiaGameMode::NotifyPlayerCreatureDied(APlayerController* PC)
 {
 	++PlayerDeaths;
+	if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
+	{
+		Eco->PushEvent(TEXT("Votre creature est morte : une nouvelle lignee emerge"), TEXT("Joueur"), 2);
+	}
 	TWeakObjectPtr<APlayerController> WeakPC = PC;
 	FTimerHandle Handle;
 	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, WeakPC]()

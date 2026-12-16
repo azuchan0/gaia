@@ -239,7 +239,11 @@ void AGaiaEvolutionManager::ManagePopulations()
 				break;
 			}
 			const FGaiaGenome Child = BreedFromArchive(State);
-			SpawnCreature(Config, Child, Location, Config.StartLevelMin);
+			if (SpawnCreature(Config, Child, Location, Config.StartLevelMin))
+			{
+				GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>()->PushEvent(FString::Printf(
+					TEXT("Reintroduction : %s G%d (issu des meilleurs genomes)"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 1);
+			}
 			State.HighestGeneration = FMath::Max(State.HighestGeneration, Child.Generation);
 			++State.Births;
 			++Alive;
@@ -297,6 +301,16 @@ bool AGaiaEvolutionManager::TryReproduce(AGaiaCreature* Parent, const FGaiaSpeci
 			Mate->Offspring++;
 		}
 		FGaiaSpeciesRuntime& State = Runtime.FindOrAdd(Config.SpeciesId);
+		UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
+		if (Eco && Child.Generation > State.HighestGeneration)
+		{
+			Eco->PushEvent(FString::Printf(TEXT("Nouvelle generation : %s G%d"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 2);
+		}
+		else if (Eco)
+		{
+			Eco->PushEventThrottled(FString::Printf(TEXT("Naissance : %s G%d%s"), *Config.SpeciesId.ToString(), Child.Generation,
+				Mate ? TEXT("") : TEXT(" (clone)")), Config.SpeciesId, 0, FName(*(Config.SpeciesId.ToString() + TEXT(".birth"))), 10.f);
+		}
 		State.HighestGeneration = FMath::Max(State.HighestGeneration, Child.Generation);
 		++State.Births;
 		return true;
@@ -331,6 +345,19 @@ void AGaiaEvolutionManager::HandleCreatureDied(AGaiaCreature* Creature, AActor* 
 	}
 	FGaiaSpeciesRuntime& State = Runtime.FindOrAdd(Creature->SpeciesId);
 	const float Fitness = Creature->GetFitness();
+	if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
+	{
+		if (const AGaiaCreature* Hunter = Cast<AGaiaCreature>(Killer))
+		{
+			Eco->PushEvent(FString::Printf(TEXT("%s Nv%d devore un %s G%d"), *Hunter->SpeciesId.ToString(), Hunter->Level,
+				*Creature->SpeciesId.ToString(), Creature->Genome.Generation), Hunter->SpeciesId, 1);
+		}
+		else
+		{
+			Eco->PushEventThrottled(FString::Printf(TEXT("Un %s G%d meurt %s"), *Creature->SpeciesId.ToString(), Creature->Genome.Generation,
+				Creature->Energy <= 0.f ? TEXT("de faim") : TEXT("d'epuisement")), Creature->SpeciesId, 0, FName(*(Creature->SpeciesId.ToString() + TEXT(".death"))), 10.f);
+		}
+	}
 	const FGaiaGenome& G = Creature->Genome;
 	++State.Deaths;
 

@@ -1,4 +1,4 @@
-// Projet GAIA - Gameplay : implementation de la camera d'exposition.
+// Projet GAIA - Gameplay : implementation de la camera du mode automatique.
 #include "Gameplay/GaiaExhibitionCamera.h"
 
 #include "Camera/CameraComponent.h"
@@ -14,24 +14,49 @@ AGaiaExhibitionCamera::AGaiaExhibitionCamera()
 	GetCameraComponent()->bConstrainAspectRatio = false;
 }
 
+void AGaiaExhibitionCamera::SetFocus(AGaiaCreature* Creature)
+{
+	bLocked = Creature != nullptr;
+	PhaseTime = 0.f;
+	if (Creature)
+	{
+		Followed = Creature;
+		bFollowing = true;
+	}
+}
+
+void AGaiaExhibitionCamera::AddZoom(float Delta)
+{
+	ZoomFactor = FMath::Clamp(ZoomFactor * (Delta > 0.f ? 0.85f : 1.f / 0.85f), 0.35f, 3.f);
+}
+
+void AGaiaExhibitionCamera::NextShot()
+{
+	bLocked = false;
+	PhaseTime = 1000.f;
+}
+
 void AGaiaExhibitionCamera::PickCreature()
 {
 	const UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
 	if (!Eco) { return; }
 
-	// Priorite aux scenes "interessantes" : chasse et fuite.
-	TArray<AGaiaCreature*> Candidates, Interesting;
+	// Scenes "interessantes" : chasse et fuite ; sinon les individus des generations les plus recentes.
+	TArray<AGaiaCreature*> Candidates, Action;
+	int32 MaxGeneration = 0;
 	for (const TWeakObjectPtr<AGaiaCreature>& Ptr : Eco->GetCreatures())
 	{
 		AGaiaCreature* C = Ptr.Get();
-		if (!C || C->IsDead()) { continue; }
+		if (!C || C->IsDead() || C == Followed.Get()) { continue; }
 		Candidates.Add(C);
+		MaxGeneration = FMath::Max(MaxGeneration, C->Genome.Generation);
 		if (C->BehaviorState == EGaiaBehaviorState::Hunt || C->BehaviorState == EGaiaBehaviorState::Flee)
 		{
-			Interesting.Add(C);
+			Action.Add(C);
 		}
 	}
-	const TArray<AGaiaCreature*>& Pool = Interesting.Num() > 0 ? Interesting : Candidates;
+	TArray<AGaiaCreature*> Recent = Candidates.FilterByPredicate([MaxGeneration](const AGaiaCreature* C) { return C->Genome.Generation >= MaxGeneration - 1; });
+	const TArray<AGaiaCreature*>& Pool = (Action.Num() > 0 && FMath::FRand() < 0.6f) ? Action : (Recent.Num() > 0 ? Recent : Candidates);
 	Followed = Pool.Num() > 0 ? Pool[FMath::RandRange(0, Pool.Num() - 1)] : nullptr;
 }
 
@@ -42,11 +67,18 @@ void AGaiaExhibitionCamera::Tick(float DeltaSeconds)
 	const AGaiaWorldGenerator* Gen = Eco ? Eco->GetWorldGenerator() : nullptr;
 	if (!Gen) { return; }
 
-	PhaseTime += DeltaSeconds;
-	if (PhaseTime > (bFollowing ? FollowDuration : OrbitDuration) || (bFollowing && (!Followed.IsValid() || Followed->IsDead())))
+	// Le rythme des plans suit le temps reel : accelerer la simulation ne fait pas defiler les plans plus vite.
+	const float RealDelta = FApp::GetDeltaTime();
+	PhaseTime += RealDelta;
+	const bool bFollowedLost = bFollowing && (!Followed.IsValid() || Followed->IsDead());
+	if (bFollowedLost)
+	{
+		bLocked = false;
+	}
+	if (!bLocked && (PhaseTime > (bFollowing ? FollowDuration : OrbitDuration) || bFollowedLost))
 	{
 		PhaseTime = 0.f;
-		bFollowing = !bFollowing;
+		bFollowing = !bFollowing || bFollowedLost;
 		if (bFollowing)
 		{
 			PickCreature();
@@ -60,19 +92,19 @@ void AGaiaExhibitionCamera::Tick(float DeltaSeconds)
 	{
 		LookAt = Followed->GetActorLocation();
 		const FVector Back = -Followed->GetActorForwardVector().GetSafeNormal2D();
-		TargetLocation = LookAt + Back * 900.f + FVector(0.f, 0.f, 550.f);
+		TargetLocation = LookAt + (Back * 900.f + FVector(0.f, 0.f, 600.f)) * ZoomFactor;
 	}
 	else
 	{
-		OrbitAngle += OrbitSpeedDegPerSec * DeltaSeconds;
-		const float Radius = Gen->GetHalfSize() * 1.15f;
+		OrbitAngle += OrbitSpeedDegPerSec * RealDelta;
+		const float Radius = Gen->GetHalfSize() * 1.15f * FMath::Min(ZoomFactor, 1.6f);
 		const FVector Center = Gen->GetWorldCenter();
 		TargetLocation = Center + FVector(FMath::Cos(FMath::DegreesToRadians(OrbitAngle)) * Radius,
-			FMath::Sin(FMath::DegreesToRadians(OrbitAngle)) * Radius, Gen->GetHalfSize() * 0.7f);
+			FMath::Sin(FMath::DegreesToRadians(OrbitAngle)) * Radius, Gen->GetHalfSize() * 0.7f * FMath::Min(ZoomFactor, 1.6f));
 		LookAt = Center + FVector(0.f, 0.f, Gen->GetSeaLevelZ() - Center.Z);
 	}
 
-	const FVector NewLocation = FMath::VInterpTo(GetActorLocation(), TargetLocation, DeltaSeconds, bFollowing ? 2.5f : 1.f);
-	const FRotator NewRotation = FMath::RInterpTo(GetActorRotation(), (LookAt - NewLocation).Rotation(), DeltaSeconds, 3.f);
+	const FVector NewLocation = FMath::VInterpTo(GetActorLocation(), TargetLocation, RealDelta, bFollowing ? 3.f : 1.f);
+	const FRotator NewRotation = FMath::RInterpTo(GetActorRotation(), (LookAt - NewLocation).Rotation(), RealDelta, 4.f);
 	SetActorLocationAndRotation(NewLocation, NewRotation);
 }

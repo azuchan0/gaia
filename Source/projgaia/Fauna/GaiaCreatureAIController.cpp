@@ -17,6 +17,11 @@ AGaiaCreatureAIController::AGaiaCreatureAIController()
 void AGaiaCreatureAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	InitBrain();
+}
+
+void AGaiaCreatureAIController::InitBrain()
+{
 	Rng.Initialize(FMath::Rand());
 	WanderDirection = FVector(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
 	ThinkAccumulator = Rng.FRand() * ThinkInterval; // desynchronise les reflexions des creatures
@@ -111,7 +116,11 @@ FVector AGaiaCreatureAIController::AvoidObstacles(const AGaiaCreature* Self, con
 
 void AGaiaCreatureAIController::Think()
 {
-	AGaiaCreature* Self = Cast<AGaiaCreature>(GetPawn());
+	ThinkFor(Cast<AGaiaCreature>(GetPawn()));
+}
+
+void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
+{
 	if (!Self || Self->IsDead())
 	{
 		return;

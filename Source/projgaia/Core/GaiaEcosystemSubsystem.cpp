@@ -95,3 +95,28 @@ TArray<FGaiaMutation> UGaiaEcosystemSubsystem::GetMutationPool() const
 	}
 	return UGaiaDefaults::MakeDefaultMutations();
 }
+
+void UGaiaEcosystemSubsystem::PushEvent(const FString& Text, FName Species, int32 Importance)
+{
+	FGaiaEcoEvent& E = Events.AddDefaulted_GetRef();
+	E.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	E.Text = Text;
+	E.Species = Species;
+	E.Importance = Importance;
+	if (Events.Num() > 60)
+	{
+		Events.RemoveAt(0, Events.Num() - 60);
+	}
+}
+
+void UGaiaEcosystemSubsystem::PushEventThrottled(const FString& Text, FName Species, int32 Importance, FName ThrottleKey, float MinInterval)
+{
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	float& Last = LastEventTimeByKey.FindOrAdd(ThrottleKey, -1000.f);
+	if (Now - Last < MinInterval)
+	{
+		return;
+	}
+	Last = Now;
+	PushEvent(Text, Species, Importance);
+}

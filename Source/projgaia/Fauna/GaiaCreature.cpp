@@ -613,6 +613,12 @@ void AGaiaCreature::HandleLevelUp_Implementation()
 	if (Choices.Num() > 0)
 	{
 		ApplyMutation(Choices[0]);
+		if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
+		{
+			// Une ligne par espece toutes les 20 s : le journal reste lisible quand un troupeau entier evolue.
+			Eco->PushEventThrottled(FString::Printf(TEXT("%s Nv%d mute : %s"), *SpeciesId.ToString(), Level, *Choices[0].DisplayName.ToString()),
+				SpeciesId, 1, FName(*(SpeciesId.ToString() + TEXT(".mutation"))), 20.f);
+		}
 	}
 }
 
