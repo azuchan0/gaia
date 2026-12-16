@@ -1,11 +1,9 @@
-// Projet GAIA - Partie 3 : implementation du genome, du reseau de neurones et des operateurs genetiques.
 #include "Fauna/GaiaGenome.h"
 
 namespace
 {
 	float Gaussian(FRandomStream& Rng)
 	{
-		// Box-Muller
 		const float U1 = FMath::Max(Rng.FRand(), 1e-6f);
 		const float U2 = Rng.FRand();
 		return FMath::Sqrt(-2.f * FMath::Loge(U1)) * FMath::Cos(2.f * PI * U2);
@@ -103,7 +101,6 @@ void GaiaGenetics::Think(const FGaiaGenome& G, const float* Inputs, float* Outpu
 		return;
 	}
 
-	// Couche cachee : tanh(W1 . x)
 	float Hidden[NumHidden];
 	for (int32 h = 0; h < NumHidden; ++h)
 	{
@@ -115,12 +112,11 @@ void GaiaGenetics::Think(const FGaiaGenome& G, const float* Inputs, float* Outpu
 		Hidden[h] = FMath::Tanh(Sum);
 	}
 
-	// Couche de sortie : sigmoide(W2 . [h, 1])
 	const int32 Offset = NumInputs * NumHidden;
 	for (int32 o = 0; o < NumOutputs; ++o)
 	{
 		const int32 Row = Offset + o * (NumHidden + 1);
-		float Sum = G.Weights[Row + NumHidden]; // biais
+		float Sum = G.Weights[Row + NumHidden];
 		for (int32 h = 0; h < NumHidden; ++h)
 		{
 			Sum += G.Weights[Row + h] * Hidden[h];

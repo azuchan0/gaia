@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 2 : implementation des automates cellulaires et de la gestion des plantes.
 #include "Flora/GaiaFloraManager.h"
 
 #include "Async/ParallelFor.h"
@@ -29,7 +28,6 @@ AGaiaFloraManager::AGaiaFloraManager()
 void AGaiaFloraManager::BeginPlay()
 {
 	Super::BeginPlay();
-	// Materiau du projet (cree par Tools/unreal_setup_assets.py) s'il existe, sinon materiau de debug du moteur.
 	if (UMaterialInterface* ProjectMaterial = UGaiaDefaults::LoadIfExists<UMaterialInterface>(UGaiaDefaults::VertexColorMaterialPath))
 	{
 		if (!PlantMaterial || PlantMaterial->GetPathName().StartsWith(TEXT("/Engine/")))
@@ -47,18 +45,13 @@ void AGaiaFloraManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (Res > 0)
 	{
-		ExportBiomassMap(); // trace finale de la session
+		ExportBiomassMap();
 	}
 	Super::EndPlay(EndPlayReason);
 }
 
-// ------------------------------------------------------------------------------------------------
-// Initialisation
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaFloraManager::BuildKernel()
 {
-	// Noyau annulaire lisse de Lenia : K(r) = exp(4 - 1 / (r (1 - r))), r = distance / R dans ]0,1[.
 	Kernel.Reset();
 	const int32 R = Lenia.KernelRadius;
 	float Sum = 0.f;
@@ -76,7 +69,7 @@ void AGaiaFloraManager::BuildKernel()
 	}
 	for (FKernelTap& Tap : Kernel)
 	{
-		Tap.W /= Sum; // normalisation : le potentiel U reste dans [0,1]
+		Tap.W /= Sum;
 	}
 }
 
@@ -105,7 +98,6 @@ void AGaiaFloraManager::InitializeFromWorld(AGaiaWorldGenerator* InWorld, int32 
 	Biomass.Init(0.f, Num);
 	Overlay.Init(FLinearColor::Transparent, Num);
 
-	// Couplage Monde -> Flore : le biome fixe l'aptitude de la mousse, l'humidite module les regles.
 	for (int32 Y = 0; Y < Res; ++Y)
 	{
 		for (int32 X = 0; X < Res; ++X)
@@ -122,7 +114,7 @@ void AGaiaFloraManager::InitializeFromWorld(AGaiaWorldGenerator* InWorld, int32 
 			case EGaiaBiome::Beach:		Suit = 0.25f; break;
 			case EGaiaBiome::Mountain:	Suit = 0.2f; break;
 			case EGaiaBiome::Desert:	Suit = -0.3f; break;
-			default:					Suit = -1.f; break; // eau, neige
+			default:					Suit = -1.f; break;
 			}
 			MossSuitability[i] = Suit > 0.f ? Suit * FMath::Lerp(0.6f, 1.2f, Humidity[i]) : Suit;
 			IsReef[i] = (B == EGaiaBiome::Reef) ? 1 : 0;
@@ -131,7 +123,6 @@ void AGaiaFloraManager::InitializeFromWorld(AGaiaWorldGenerator* InWorld, int32 
 
 	BuildKernel();
 
-	// Ensemencement initial : taches de mousse, de mycelium (zones humides) et de corail.
 	for (int32 n = 0; n < Res * Res / 90; ++n)
 	{
 		const int32 X = Rng.RandRange(0, Res - 1);
@@ -153,7 +144,6 @@ void AGaiaFloraManager::InitializeFromWorld(AGaiaWorldGenerator* InWorld, int32 
 		}
 	}
 
-	// Plantes L-system : placement initial selon les biomes preferes de chaque espece.
 	for (int32 s = 0; s < Species.Num(); ++s)
 	{
 		for (int32 n = 0; n < Species[s].InitialCount && Plants.Num() < MaxPlants; ++n)
@@ -169,7 +159,7 @@ void AGaiaFloraManager::InitializeFromWorld(AGaiaWorldGenerator* InWorld, int32 
 	}
 
 	UpdateBiomassAndOverlay();
-	UE_LOG(LogTemp, Log, TEXT("[GAIA] Flore initialisee : grille %dx%d, noyau Lenia %d prises, %d plantes"), Res, Res, Kernel.Num(), Plants.Num());
+	UE_LOG(LogTemp, Log, TEXT("[GAIA] Flora initialized: grid %dx%d, Lenia kernel %d taps, %d plants"), Res, Res, Kernel.Num(), Plants.Num());
 }
 
 void AGaiaFloraManager::ClearAll()
@@ -220,10 +210,6 @@ AGaiaPlant* AGaiaFloraManager::SpawnPlant(int32 SpeciesIndex, const FVector& Loc
 	return Plant;
 }
 
-// ------------------------------------------------------------------------------------------------
-// Simulation
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaFloraManager::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -243,7 +229,7 @@ void AGaiaFloraManager::Tick(float DeltaSeconds)
 		UpdateBiomassAndOverlay();
 		if (StepCount % 150 == 0)
 		{
-			UE_LOG(LogTemp, Log, TEXT("[GAIA] t=%.0fs  %s  |  biomasse totale %.0f"), GetWorld()->GetTimeSeconds(), *GetDescription(), TotalBiomass);
+			UE_LOG(LogTemp, Log, TEXT("[GAIA] t=%.0fs  %s  |  total biomass %.0f"), GetWorld()->GetTimeSeconds(), *GetDescription(), TotalBiomass);
 		}
 	}
 
@@ -260,7 +246,6 @@ void AGaiaFloraManager::StepLenia()
 	const FGaiaLeniaParams P = Lenia;
 	const float TwoSigmaSq = 2.f * P.Sigma * P.Sigma;
 
-	// Chaque ligne est independante : calcul parallele.
 	ParallelFor(Res, [this, &P, TwoSigmaSq](int32 Y)
 	{
 		for (int32 X = 0; X < Res; ++X)
@@ -270,12 +255,10 @@ void AGaiaFloraManager::StepLenia()
 			const float Suit = MossSuitability[i];
 			if (Suit <= 0.f)
 			{
-				// Milieu hostile : la mousse depérit.
 				MossNext[i] = FMath::Max(0.f, A - P.Dt * 0.5f);
 				continue;
 			}
 
-			// Potentiel U = convolution du noyau annulaire avec l'etat (bords = vide).
 			float U = 0.f;
 			for (const FKernelTap& Tap : Kernel)
 			{
@@ -286,7 +269,6 @@ void AGaiaFloraManager::StepLenia()
 				}
 			}
 
-			// Fonction de croissance gaussienne, centree sur Mu decale par l'humidite locale.
 			const float MuLocal = P.Mu + (0.5f - Humidity[i]) * P.HumidityInfluence;
 			float G = 2.f * FMath::Exp(-FMath::Square(U - MuLocal) / TwoSigmaSq) - 1.f;
 			G += Nutrients[i] * P.NutrientBoost;
@@ -294,20 +276,18 @@ void AGaiaFloraManager::StepLenia()
 			float Next = A + P.Dt * (G > 0.f ? G * Suit : G);
 			if (Fungus[i])
 			{
-				Next -= P.Dt * Mycelium.MossContamination; // contamination par le mycelium
+				Next -= P.Dt * Mycelium.MossContamination;
 			}
 			MossNext[i] = FMath::Clamp(Next, 0.f, 1.f);
 		}
 	});
 	Swap(Moss, MossNext);
 
-	// Nutriments : lente disparition.
 	for (float& N : Nutrients)
 	{
 		N *= 0.985f;
 	}
 
-	// Regeneration : spores portees par le vent (serie : utilise le generateur aleatoire).
 	const int32 Draws = FMath::Max(1, FMath::RoundToInt(Res * Res * P.SporeChance));
 	for (int32 n = 0; n < Draws; ++n)
 	{
@@ -344,7 +324,7 @@ void AGaiaFloraManager::StepMycelium()
 				Next = (bHabitable && N >= P.SurviveMin && N <= P.SurviveMax) ? 1 : 0;
 				if (!Next)
 				{
-					Nutrients[i] = FMath::Min(1.f, Nutrients[i] + P.DecompositionNutrient); // decomposition
+					Nutrients[i] = FMath::Min(1.f, Nutrients[i] + P.DecompositionNutrient);
 				}
 			}
 			else
@@ -357,7 +337,6 @@ void AGaiaFloraManager::StepMycelium()
 	}
 	Swap(Fungus, FungusNext);
 
-	// Re-ensemencement dans les zones humides si le mycelium s'eteint.
 	if (Alive < Res * Res / 200)
 	{
 		for (int32 n = 0; n < 20; ++n)
@@ -420,8 +399,7 @@ void AGaiaFloraManager::StepCoral()
 
 void AGaiaFloraManager::UpdateBiomassAndOverlay()
 {
-	// Biomasse = somme ponderee des trois automates : c'est la "carte de ressources" de la partie 3.
-	static const FLinearColor MossColor(0.16f, 0.42f, 0.10f);   // vert profond : la mousse "enrichit" le sol
+	static const FLinearColor MossColor(0.16f, 0.42f, 0.10f);
 	static const FLinearColor FungusColor(0.36f, 0.26f, 0.38f);
 	static const FLinearColor CoralColor(0.95f, 0.52f, 0.46f);
 
@@ -432,7 +410,7 @@ void AGaiaFloraManager::UpdateBiomassAndOverlay()
 		TotalBiomass += Biomass[i];
 
 		FLinearColor C = MossColor;
-		C.A = Moss[i] * 0.32f; // discret : on lit la biomasse sans masquer les biomes
+		C.A = Moss[i] * 0.32f;
 		if (Fungus[i]) { C = FungusColor; C.A = 0.22f; }
 		if (CoralCells[i]) { C = CoralColor; C.A = 0.45f; }
 		Overlay[i] = C;
@@ -454,13 +432,11 @@ void AGaiaFloraManager::UpdatePlants()
 
 	Plants.RemoveAll([](const TObjectPtr<AGaiaPlant>& P) { return !IsValid(P); });
 
-	// Croissance des plantes modulee par la biomasse locale de l'automate.
 	for (AGaiaPlant* Plant : Plants)
 	{
 		Plant->SetGrowthMultiplier(0.4f + 1.5f * GetBiomassAt(Plant->GetActorLocation()));
 	}
 
-	// Dispersion des graines : une plante adulte peut faire germer un rejeton a proximite.
 	if (Plants.Num() >= MaxPlants || Plants.Num() == 0)
 	{
 		return;
@@ -483,7 +459,6 @@ void AGaiaFloraManager::UpdatePlants()
 		{
 			continue;
 		}
-		// Germination seulement si le sol est vivant (ou s'il s'agit d'un recif).
 		if (GetBiomassAt(Location) < 0.15f && !GaiaBiome::IsWater(World->GetBiomeAt(Location)))
 		{
 			continue;
@@ -493,10 +468,6 @@ void AGaiaFloraManager::UpdatePlants()
 		break;
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Interface faune
-// ------------------------------------------------------------------------------------------------
 
 float AGaiaFloraManager::GetBiomassAt(const FVector& Location) const
 {
@@ -520,7 +491,6 @@ FVector AGaiaFloraManager::GetBiomassGradient(const FVector& Location, int32 Sam
 			Dir += FVector(DX, DY, 0.f).GetSafeNormal() * Delta;
 		}
 	}
-	// Grille alignee sur les axes de l'acteur monde.
 	return WorldGen->GetActorTransform().TransformVectorNoScale(Dir).GetSafeNormal2D();
 }
 
@@ -585,7 +555,7 @@ FString AGaiaFloraManager::GetDescription() const
 		FungusCount += Fungus[i];
 		CoralCount += CoralCells[i];
 	}
-	return FString::Printf(TEXT("Plantes L-system : %d  |  Mousse (Lenia) : %.0f  |  Mycelium (Life) : %d  |  Corail : %d"),
+	return FString::Printf(TEXT("L-system plants: %d  |  Moss (Lenia): %.0f  |  Mycelium (Life): %d  |  Coral: %d"),
 		Plants.Num(), MossSum, FungusCount, CoralCount);
 }
 
@@ -600,9 +570,7 @@ void AGaiaFloraManager::ExportSpeciesMeshes() const
 		FGaiaMeshData Data;
 		FGaiaLSystem::BuildMesh(FGaiaLSystem::Expand(Sp, ShapeRng), Sp, ShapeRng, Data);
 
-		// L'importeur OBJ d'Unreal inverse seulement Y (repere direct -> indirect) : on ecrit (X, -Y, Z) et on inverse
-		// l'ordre des sommets de chaque triangle pour garder les faces visibles vers l'exterieur.
-		FString Obj = FString::Printf(TEXT("# Projet GAIA - L-system '%s' (%d sommets)\n"), *Sp.Name.ToString(), Data.Vertices.Num());
+		FString Obj = FString::Printf(TEXT("# GAIA - L-system '%s' (%d vertices)\n"), *Sp.Name.ToString(), Data.Vertices.Num());
 		for (int32 i = 0; i < Data.Vertices.Num(); ++i)
 		{
 			const FVector& V = Data.Vertices[i];
@@ -621,7 +589,7 @@ void AGaiaFloraManager::ExportSpeciesMeshes() const
 		FString SafeName = Sp.Name.ToString().Replace(TEXT("-"), TEXT("")).Replace(TEXT(" "), TEXT(""));
 		const FString Path = Dir / FString::Printf(TEXT("SM_Gaia_Plant_%s.obj"), *SafeName);
 		FFileHelper::SaveStringToFile(Obj, *Path);
-		UE_LOG(LogTemp, Log, TEXT("[GAIA] Export OK : %s"), *Path);
+		UE_LOG(LogTemp, Log, TEXT("[GAIA] Export OK: %s"), *Path);
 	}
 }
 
@@ -638,7 +606,6 @@ void AGaiaFloraManager::ExportBiomassMap() const
 	for (int32 i = 0; i < Res * Res; ++i)
 	{
 		Gray[i] = static_cast<uint8>(FMath::Clamp(Biomass[i] / 1.5f, 0.f, 1.f) * 255.f);
-		// R = mycelium, G = mousse Lenia, B = corail
 		LayerPixels[i] = FColor(Fungus[i] * 255, static_cast<uint8>(Moss[i] * 255.f), CoralCells[i] * 255, 255);
 	}
 	GaiaExport::SaveGray8(Dir / TEXT("biomass.png"), Res, Res, Gray);

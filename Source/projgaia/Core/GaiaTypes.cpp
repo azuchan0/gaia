@@ -1,9 +1,7 @@
-// Projet GAIA - Fonctions utilitaires des types partages.
 #include "Core/GaiaTypes.h"
 
 FLinearColor GaiaBiome::GetColor(EGaiaBiome Biome)
 {
-	// Palette naturelle (valeurs sRGB, linearisees par M_GaiaTerrain) : bleus d'eau, verts fertiles, ocres et gris hostiles.
 	switch (Biome)
 	{
 	case EGaiaBiome::DeepWater:	return FLinearColor(0.06f, 0.20f, 0.34f);
@@ -29,14 +27,14 @@ FString GaiaBiome::GetName(EGaiaBiome Biome)
 	switch (Biome)
 	{
 	case EGaiaBiome::DeepWater:	return TEXT("Ocean");
-	case EGaiaBiome::Reef:		return TEXT("Recif");
-	case EGaiaBiome::Beach:		return TEXT("Plage");
+	case EGaiaBiome::Reef:		return TEXT("Reef");
+	case EGaiaBiome::Beach:		return TEXT("Beach");
 	case EGaiaBiome::Desert:	return TEXT("Desert");
-	case EGaiaBiome::Grassland:	return TEXT("Prairie");
-	case EGaiaBiome::Forest:	return TEXT("Foret");
-	case EGaiaBiome::Swamp:		return TEXT("Marais");
-	case EGaiaBiome::Mountain:	return TEXT("Montagne");
-	case EGaiaBiome::Snow:		return TEXT("Neige");
+	case EGaiaBiome::Grassland:	return TEXT("Grassland");
+	case EGaiaBiome::Forest:	return TEXT("Forest");
+	case EGaiaBiome::Swamp:		return TEXT("Swamp");
+	case EGaiaBiome::Mountain:	return TEXT("Mountain");
+	case EGaiaBiome::Snow:		return TEXT("Snow");
 	default:					return TEXT("?");
 	}
 }
@@ -45,10 +43,10 @@ FString GaiaBiome::GetPresetName(EGaiaWorldPreset Preset)
 {
 	switch (Preset)
 	{
-	case EGaiaWorldPreset::Archipelago:		return TEXT("Archipel humide");
-	case EGaiaWorldPreset::Pangaea:			return TEXT("Pangee temperee");
-	case EGaiaWorldPreset::AridHighlands:	return TEXT("Hautes terres arides");
-	case EGaiaWorldPreset::Wetlands:		return TEXT("Marecages primordiaux");
-	default:								return TEXT("Personnalise");
+	case EGaiaWorldPreset::Archipelago:		return TEXT("Humid Archipelago");
+	case EGaiaWorldPreset::Pangaea:			return TEXT("Temperate Pangaea");
+	case EGaiaWorldPreset::AridHighlands:	return TEXT("Arid Highlands");
+	case EGaiaWorldPreset::Wetlands:		return TEXT("Primordial Wetlands");
+	default:								return TEXT("Custom");
 	}
 }

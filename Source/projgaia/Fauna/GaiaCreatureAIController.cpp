@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 3 : implementation du controleur IA.
 #include "Fauna/GaiaCreatureAIController.h"
 
 #include "Core/GaiaEcosystemSubsystem.h"
@@ -24,7 +23,7 @@ void AGaiaCreatureAIController::InitBrain()
 {
 	Rng.Initialize(FMath::Rand());
 	WanderDirection = FVector(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
-	ThinkAccumulator = Rng.FRand() * ThinkInterval; // desynchronise les reflexions des creatures
+	ThinkAccumulator = Rng.FRand() * ThinkInterval;
 	LastBrainOutputs.Init(0.f, GaiaBrain::NumOutputs);
 }
 
@@ -54,14 +53,11 @@ FVector AGaiaCreatureAIController::ComputeBoidsForce(const AGaiaCreature* Self, 
 	{
 		const FVector Offset = (Location - N->GetActorLocation()) * FVector(1, 1, 0);
 		const float Dist = Offset.Size();
-		// SEPARATION : repulsion d'autant plus forte que le voisin est proche.
 		if (Dist < Boids.SeparationRadius && Dist > KINDA_SMALL_NUMBER)
 		{
 			Separation += Offset / Dist * (1.f - Dist / Boids.SeparationRadius);
 		}
-		// ALIGNEMENT : moyenne des vitesses.
 		Alignment += N->GetVelocity().GetSafeNormal2D();
-		// COHESION : barycentre du groupe.
 		Centroid += N->GetActorLocation();
 	}
 	Centroid /= Neighbors.Num();
@@ -85,7 +81,6 @@ FVector AGaiaCreatureAIController::AvoidObstacles(const AGaiaCreature* Self, con
 	}
 	const FVector Location = Self->GetActorLocation();
 
-	// Bord du monde : on revient vers le centre.
 	if (!Gen->IsInsideWorld(Location, 1500.f))
 	{
 		Dir = (Dir + (Gen->GetWorldCenter() - Location).GetSafeNormal2D() * 2.f).GetSafeNormal2D();
@@ -101,7 +96,6 @@ FVector AGaiaCreatureAIController::AvoidObstacles(const AGaiaCreature* Self, con
 	{
 		return Dir;
 	}
-	// Balayage d'angles alternes pour contourner l'eau.
 	static const float Angles[] = { 35.f, -35.f, 70.f, -70.f, 110.f, -110.f, 150.f, -150.f, 180.f };
 	for (const float A : Angles)
 	{
@@ -135,7 +129,6 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 	const float Perception = Self->GetPerceptionRadius();
 	const float MyPower = FMath::Max(Self->GetPowerRating(), 0.01f);
 
-	// ------------------------------------------------------------------ 1. PERCEPTION
 	TArray<AGaiaCreature*> Neighbors;
 	AGaiaCreature* Threat = nullptr;
 	AGaiaCreature* Prey = nullptr;
@@ -178,7 +171,6 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 		}
 	}
 
-	// Odorat : une creature affamee sent sa nourriture de beaucoup plus loin qu'elle ne la voit.
 	const bool bHungry = Self->GetEnergyRatio() < 0.6f;
 	const float ScentRadius = Perception * ScentRangeMultiplier;
 	AGaiaCreature* ScentPrey = nullptr;
@@ -200,7 +192,6 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 	const float PlantDist = Plant ? FVector::Dist2D(Location, Plant->GetActorLocation()) : TNumericLimits<float>::Max();
 	const float LocalBiomass = (Flora && Self->CanEatPlants()) ? FMath::Clamp(Flora->GetBiomassAt(Location), 0.f, 1.f) : 0.f;
 
-	// ------------------------------------------------------------------ 2. RESEAU DE NEURONES
 	using namespace GaiaBrain;
 	float Inputs[NumInputs];
 	float Outputs[NumOutputs];
@@ -233,27 +224,25 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 	if (ScoreFlee > Best) { Best = ScoreFlee; Decision = EDecision::Flee; }
 	if (ScoreHunt > Best) { Best = ScoreHunt; Decision = EDecision::Hunt; }
 
-	// ------------------------------------------------------------------ 3. REGLES DE SURVIE (aggro / fuite)
 	AGaiaCreature* HuntTarget = Prey;
 	if (Threat && (Self->GetHealthRatio() < FleeHealthThreshold || ThreatPower > MyPower * 2.f) && ThreatDist < Perception * 0.6f)
 	{
-		Decision = EDecision::Flee; // fuir est la meilleure option
+		Decision = EDecision::Flee;
 	}
 	else if (bRecentlyAttacked && Attacker->GetPowerRating() <= MyPower * 1.2f)
 	{
-		Decision = EDecision::Hunt; // riposte
+		Decision = EDecision::Hunt;
 		HuntTarget = Attacker;
 	}
 	else if (Prey && Self->CanHunt() && PreyDist < AggroRadius && Self->GetEnergyRatio() < 0.75f)
 	{
-		Decision = EDecision::Hunt; // aggro : proie a portee
+		Decision = EDecision::Hunt;
 	}
 	else if (Self->GetEnergyRatio() < 0.25f && bHasFood && Decision != EDecision::Flee)
 	{
-		Decision = EDecision::Eat; // faim critique
+		Decision = EDecision::Eat;
 	}
 
-	// Pistage : un predateur affame sans proie visible suit l'odeur de la plus proche.
 	if (Decision == EDecision::Wander && ScentPrey)
 	{
 		const FVector Track = (ScentPrey->GetActorLocation() - Location).GetSafeNormal2D();
@@ -262,7 +251,6 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 		return;
 	}
 
-	// ------------------------------------------------------------------ 4. ACTION CONTEXTUELLE
 	const FVector BoidsForce = ComputeBoidsForce(Self, Neighbors);
 	switch (Decision)
 	{
@@ -293,7 +281,6 @@ void AGaiaCreatureAIController::ThinkFor(AGaiaCreature* Self)
 		}
 		else
 		{
-			// Remonter le gradient de biomasse de l'automate cellulaire.
 			const FVector Gradient = Flora ? Flora->GetBiomassGradient(Location, 4) : FVector::ZeroVector;
 			Self->CommandSteer(AvoidObstacles(Self, Gradient * 2.f + BoidsForce + WanderDirection * 0.3f), 0.8f);
 			Self->BehaviorState = EGaiaBehaviorState::SeekFood;

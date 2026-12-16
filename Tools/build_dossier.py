@@ -1,12 +1,3 @@
-"""
-Projet GAIA - Generation du dossier artistique (PDF A4, ~14 pages) a partir des donnees du projet.
-
-Entrees : Saved/Gaia/Captures (Tools/capture_session.ps1), Docs/data (CSV d'evolution, exports du monde),
-          Docs/img (planches de Tools/render_meshes.py).
-Sortie  : Docs/Dossier_artistique_GAIA.pdf (+ captures compressees dans Docs/img/captures).
-
-Usage : python Tools/build_dossier.py
-"""
 import csv
 import glob
 import os
@@ -34,7 +25,6 @@ DATA = os.path.join(DOCS, "data")
 CAPTURES = os.path.join(ROOT, "Saved", "Gaia", "Captures")
 OUT_PDF = os.path.join(DOCS, "Dossier_artistique_GAIA.pdf")
 
-# ---------------------------------------------------------------- Identite visuelle
 FONTS = "C:/Windows/Fonts"
 pdfmetrics.registerFont(TTFont("Body", os.path.join(FONTS, "segoeui.ttf")))
 pdfmetrics.registerFont(TTFont("Body-Bold", os.path.join(FONTS, "segoeuib.ttf")))
@@ -52,7 +42,6 @@ MOSS = colors.HexColor("#2f5d3a")
 PAPER = colors.HexColor("#f4f1e8")
 RULE = colors.HexColor("#c9c4b4")
 TINT = colors.HexColor("#e6ecdf")
-# Palette categorielle validee (dataviz, slots 1-3, fond clair)
 SERIES = {"Paturon": colors.HexColor("#257de0"), "Croc": colors.HexColor("#f47230"), "Colosse": colors.HexColor("#00b894")}
 SPECIES_LABEL = {"Paturon": "Pâturon", "Croc": "Croc", "Colosse": "Colosse"}
 
@@ -112,22 +101,19 @@ def grid(paths, cols, width, gap=4):
     return t
 
 
-# ---------------------------------------------------------------- Donnees
 def collect_captures():
-    """Copie les captures en JPEG compresse (le depot reste leger) et les classe par preset/type."""
     os.makedirs(CAP_OUT, exist_ok=True)
     found = defaultdict(lambda: defaultdict(list))
     for png in sorted(glob.glob(os.path.join(CAPTURES, "*", "*.png"))):
         preset = os.path.basename(os.path.dirname(png))
-        kind = "exposition" if "exposition" in png else "joueur"
+        kind = "exposition" if "overview" in png else "joueur"
         jpg = os.path.join(CAP_OUT, f"{preset}_{os.path.basename(png)[:-4]}.jpg")
         if not os.path.exists(jpg):
             Image.open(png).convert("RGB").save(jpg, quality=86)
         found[preset][kind].append(jpg)
-    # captures deja presentes (relance sans Saved/)
     for jpg in sorted(glob.glob(os.path.join(CAP_OUT, "*.jpg"))):
         preset = os.path.basename(jpg).split("_")[0]
-        kind = "exposition" if "exposition" in jpg else "joueur"
+        kind = "exposition" if "overview" in jpg else "joueur"
         if jpg not in found[preset][kind]:
             found[preset][kind].append(jpg)
     return found
@@ -158,13 +144,11 @@ def world_dirs():
 
 
 def upscale(src, dst, size=512):
-    """Agrandit une carte 128 px sans lissage (lecture des cellules) pour l'impression."""
     if not os.path.exists(dst):
         Image.open(src).convert("RGB").resize((size, size), Image.NEAREST).save(dst)
     return dst
 
 
-# ---------------------------------------------------------------- Graphiques
 def fitness_chart(series, width, height=7.2 * cm, metric="avg_fitness", label="Fitness moyenne"):
     d = Drawing(width, height)
     lp = LinePlot()
@@ -191,7 +175,6 @@ def fitness_chart(series, width, height=7.2 * cm, metric="avg_fitness", label="F
     d.add(lp)
     d.add(String(lp.x, height - 10, label, fontName="Body-Bold", fontSize=8, fillColor=INK))
     d.add(String(lp.x + lp.width / 2, 6, "génération", fontName="Body", fontSize=7.5, fillColor=MUTED, textAnchor="middle"))
-    # legende + etiquette directe en fin de courbe
     for i, n in enumerate(names):
         y = height - 32 - i * 15
         d.add(Rect(width - 80, y, 10, 3, fillColor=SERIES[n], strokeColor=None))
@@ -200,7 +183,6 @@ def fitness_chart(series, width, height=7.2 * cm, metric="avg_fitness", label="F
 
 
 def loop_diagram(width, height=6.2 * cm):
-    """Boucle Gaia : monde -> flore -> faune -> sol (fertilisation) -> flore."""
     d = Drawing(width, height)
     boxes = [("MONDE", "fBm + WFC\naltitude, humidité, biomes", 0.02), ("FLORE", "L-systems + automates\nbiomasse", 0.36),
              ("FAUNE", "boids + perceptron + AG\nherbivores, prédateurs", 0.70)]
@@ -217,7 +199,6 @@ def loop_diagram(width, height=6.2 * cm):
         d.add(Line(x0, yy, x1, yy, strokeColor=MOSS, strokeWidth=1.6))
         d.add(Line(x1 - 5, yy + 4, x1, yy, strokeColor=MOSS, strokeWidth=1.6))
         d.add(Line(x1 - 5, yy - 4, x1, yy, strokeColor=MOSS, strokeWidth=1.6))
-    # retour : carcasses et dejections fertilisent le sol
     xr, xl, yb = width * 0.84, width * 0.50, 24
     d.add(Line(xr, y, xr, yb, strokeColor=colors.HexColor("#8a6d3b"), strokeWidth=1.4, strokeDashArray=[3, 2]))
     d.add(Line(xr, yb, xl, yb, strokeColor=colors.HexColor("#8a6d3b"), strokeWidth=1.4, strokeDashArray=[3, 2]))
@@ -260,7 +241,6 @@ def brain_diagram(width, height=5.6 * cm):
     return d
 
 
-# ---------------------------------------------------------------- Mise en page
 def on_page(canvas, doc):
     canvas.saveState()
     canvas.setFillColor(PAPER)
@@ -326,7 +306,6 @@ def build():
                           PageTemplate(id="page", frames=[frame], onPage=on_page)])
     st = [NextPageTemplate("page"), PageBreak()]
 
-    # ---------------- 2. Sommaire & intention
     st += [P("INTENTION", "kicker"), P("Une planète-organisme", "h1"),
            P("GAIA est un monde de 512 m sur 512 m entièrement généré à chaque partie. Le relief et les biomes sortent "
              "d'un bruit fractal et d'une Wave Function Collapse ; la végétation pousse par réécriture de L-systems et se "
@@ -353,7 +332,6 @@ def build():
                  [1 * cm, CONTENT_W - 3 * cm, 2 * cm]),
            PageBreak()]
 
-    # ---------------- 3. References
     st += [P("CHAPITRE 1", "kicker"), P("Références", "h1"),
            P("James Lovelock : la Terre comme système auto-régulé", "h2"),
            P("Dans <i>Gaia: A New Look at Life on Earth</i> (1979), le chimiste James Lovelock propose de considérer la "
@@ -390,7 +368,6 @@ def build():
            P("« La vie n'a pas conquis la planète par le combat, mais en tissant des réseaux de coopération. »", "quote"),
            PageBreak()]
 
-    # ---------------- 4. Concept
     st += [P("CHAPITRE 2", "kicker"), P("Concept de l'écosystème", "h1"),
            P("Le joueur arrive sur une planète jeune où trois lignées animales cohabitent avec quatre formes végétales. "
              "Aucun scénario n'est écrit : l'histoire est celle des générations qui se succèdent et des cicatrices que "
@@ -422,7 +399,6 @@ def build():
                   "rendu sans moteur à partir des .obj générés par le jeu."),
            PageBreak()]
 
-    # ---------------- 5-6. Partie 1
     previews = []
     for d in worlds:
         prev = os.path.join(d, "biome_preview.png")
@@ -484,7 +460,6 @@ def build():
                  [4 * cm, 5.6 * cm, CONTENT_W - 9.6 * cm]),
            PageBreak()]
 
-    # ---------------- 7-8. Partie 2
     st += [P("CHAPITRE 4  ·  PARTIE 2", "kicker"), P("Faire pousser", "h1"),
            P("L-systems paramétriques", "h2"),
            P("Chaque plante est une chaîne de symboles réécrite plusieurs fois, puis interprétée par une tortue 3D : "
@@ -525,7 +500,6 @@ def build():
                P("Figure 5 - Exports de la partie 2 : biomasse et couches des automates (R mycélium, G mousse, B corail).", "caption")]
     st += [PageBreak()]
 
-    # ---------------- 9-10. Partie 3
     st += [P("CHAPITRE 5  ·  PARTIE 3", "kicker"), P("Faire vivre et évoluer", "h1"),
            P("Boids", "h2"),
            P("Chaque créature applique les trois règles de Reynolds à ses congénères visibles : <b>séparation</b> "
@@ -587,7 +561,6 @@ def build():
         st += [P("Aucune donnée d'évolution trouvée : lancer Tools/capture_session.ps1.")]
     st += [PageBreak()]
 
-    # ---------------- 11-12. Unreal
     st += [P("CHAPITRE 6  ·  UNREAL ENGINE", "kicker"), P("Du prototype au jeu", "h1"),
            P("Architecture (C++, extensible en Blueprint)", "h2"),
            table([["Classe", "Parent", "Rôle"],
@@ -641,7 +614,6 @@ def build():
                  [4.6 * cm, CONTENT_W - 4.6 * cm]),
            PageBreak()]
 
-    # ---------------- 13. Galerie
     st += [P("CHAPITRE 7", "kicker"), P("Mode exposition", "h1"),
            P("Touche Tab : la caméra alterne travelling orbital au-dessus du monde et suivi d'un individu, avec ses "
              "statistiques et la courbe de fitness. Le mode est pensé pour tourner seul pendant la soutenance ou une exposition.")]
@@ -654,7 +626,6 @@ def build():
                P("Figure 10 - Captures du mode exposition (sans HUD), générées par Tools/capture_session.ps1.", "caption")]
     st += [PageBreak()]
 
-    # ---------------- 14. Reflexion critique + biblio
     st += [P("CHAPITRE 8", "kicker"), P("Réflexion critique", "h1"),
            P("Ce qui fonctionne", "h2"),
            P("La boucle complète tourne sans intervention : le monde nourrit la flore, la flore nourrit la faune, la faune "

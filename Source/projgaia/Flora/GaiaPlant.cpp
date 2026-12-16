@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 2 : implementation de la plante.
 #include "Flora/GaiaPlant.h"
 
 #include "Components/SphereComponent.h"
@@ -9,14 +8,14 @@
 AGaiaPlant::AGaiaPlant()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.TickInterval = 0.5f; // la croissance n'a pas besoin d'etre evaluee a chaque image
+	PrimaryActorTick.TickInterval = 0.5f;
 
 	InteractionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractionSphere"));
 	RootComponent = InteractionSphere;
 	InteractionSphere->InitSphereRadius(90.f);
 	InteractionSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	InteractionSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
-	InteractionSphere->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); // cliquable
+	InteractionSphere->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(RootComponent);
@@ -29,7 +28,6 @@ void AGaiaPlant::InitPlant(const FGaiaPlantSpecies& InSpecies, int32 InSeed, UMa
 	Species = InSpecies;
 	Growth = FMath::Clamp(InitialGrowth, 0.f, 1.f);
 
-	// Chaque individu a sa propre graine : meme espece, formes differentes.
 	FRandomStream Rng(InSeed);
 	const FString Word = FGaiaLSystem::Expand(Species, Rng);
 	FGaiaMeshData Data;
@@ -45,7 +43,6 @@ void AGaiaPlant::InitPlant(const FGaiaPlantSpecies& InSpecies, int32 InSeed, UMa
 	Mesh->SetRelativeLocation(FVector(0.f, 0.f, -5.f));
 	SetActorRotation(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f));
 
-	// La zone d'interaction suit la taille reelle de la plante.
 	const FBox Bounds = Mesh->CalcBounds(FTransform::Identity).GetBox();
 	InteractionSphere->SetSphereRadius(FMath::Clamp(Bounds.GetExtent().Size2D() * 0.6f, 60.f, 250.f));
 	UpdateVisualScale();

@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 3 : implementation de la creature.
 #include "Fauna/GaiaCreature.h"
 
 #include "Components/CapsuleComponent.h"
@@ -28,12 +27,11 @@ AGaiaCreature::AGaiaCreature()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	// IA par defaut : tout PNJ pose ou spawne est possede par le controleur Gaia.
 	AIControllerClass = AGaiaCreatureAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
 	GetCapsuleComponent()->InitCapsuleSize(45.f, 55.f);
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); // cliquable
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	bUseControllerRotationYaw = false;
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -44,7 +42,7 @@ AGaiaCreature::AGaiaCreature()
 	Move->bUseRVOAvoidance = false;
 	Move->MaxStepHeight = 60.f;
 
-	GetMesh()->SetVisibility(false); // pas de squelette : rig de formes simples
+	GetMesh()->SetVisibility(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -53,7 +51,6 @@ AGaiaCreature::AGaiaCreature()
 	UStaticMesh* Sphere = SphereFinder.Object;
 	UStaticMesh* Cylinder = CylinderFinder.Object;
 
-	// --- Rig commun : toutes les especes partagent ces emplacements ---
 	VisualRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VisualRoot"));
 	VisualRoot->SetupAttachment(GetCapsuleComponent());
 
@@ -87,7 +84,6 @@ AGaiaCreature::AGaiaCreature()
 
 void AGaiaCreature::ApplyProjectAssets()
 {
-	// Le rig garde ses emplacements ; seules les formes sont remplacees par le kit modulaire s'il existe.
 	auto Swap = [](UStaticMeshComponent* Comp, const TCHAR* KitName)
 	{
 		if (Comp)
@@ -124,10 +120,6 @@ UStaticMeshComponent* AGaiaCreature::CreateShape(const FName& Name, UStaticMesh*
 	Comp->SetGenerateOverlapEvents(false);
 	return Comp;
 }
-
-// ------------------------------------------------------------------------------------------------
-// Cycle de vie
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaCreature::BeginPlay()
 {
@@ -221,7 +213,6 @@ void AGaiaCreature::RecomputeStats(bool bRefill)
 	Energy = FMath::Min(Energy, MaxEnergy);
 	GetCharacterMovement()->MaxWalkSpeed = MoveSpeed;
 
-	// Lisibilite : la taille visible traduit la taille genetique et le niveau.
 	const float LevelScale = FMath::Min(1.f + 0.05f * (Level - 1), 1.5f);
 	SetActorScale3D(FVector(Genome.Size * LevelScale));
 
@@ -243,7 +234,6 @@ void AGaiaCreature::RefreshColors()
 {
 	if (BodyMaterial)
 	{
-		// Les individus agressifs tirent vers le rouge : l'humeur se lit sur la peau.
 		const FLinearColor Tint = FMath::Lerp(BaseColor, FLinearColor(0.6f, 0.1f, 0.05f), Genome.Aggression * 0.35f);
 		BodyMaterial->SetVectorParameterValue(ColorParam, Tint);
 	}
@@ -259,7 +249,6 @@ void AGaiaCreature::Tick(float DeltaSeconds)
 
 	if (bDead)
 	{
-		// Animation de mort : la carcasse s'enfonce et retrecit.
 		DeathTime += DeltaSeconds;
 		VisualRoot->SetRelativeScale3D(FVector(FMath::Max(0.05f, 1.f - DeathTime / 2.5f)));
 		VisualRoot->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Min(90.f, DeathTime * 120.f)));
@@ -272,7 +261,6 @@ void AGaiaCreature::Tick(float DeltaSeconds)
 		TickCommand(DeltaSeconds);
 	}
 
-	// Petite animation d'attaque : le corps se projette vers l'avant.
 	if (AttackAnimTime > 0.f)
 	{
 		AttackAnimTime = FMath::Max(0.f, AttackAnimTime - DeltaSeconds);
@@ -289,13 +277,11 @@ void AGaiaCreature::TickMetabolism(float DeltaSeconds)
 	DistanceTravelled += Moved;
 	LastLocation = Location;
 
-	// Metabolisme : plus gros et plus rapide = plus gourmand.
 	const bool bMoving = GetVelocity().SizeSquared2D() > 100.f;
-	const float SprintFactor = GetCharacterMovement()->MaxWalkSpeed > MoveSpeed * 1.05f ? 1.6f : 1.f; // courir coute cher
+	const float SprintFactor = GetCharacterMovement()->MaxWalkSpeed > MoveSpeed * 1.05f ? 1.6f : 1.f;
 	const float Drain = BaseEnergyDrain * (0.5f + 0.5f * Genome.Size) * (bMoving ? (0.6f + 0.4f * Genome.Speed) * SprintFactor : 0.5f);
 	Energy -= Drain * DeltaSeconds;
 
-	// Symbiose photosynthetique (Margulis) : au repos sur un sol vivant, la creature produit de l'energie.
 	if (!bMoving && HasAbility(EGaiaAbility::Photosynthesis))
 	{
 		if (const AGaiaFloraManager* Flora = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>()->GetFloraManager())
@@ -311,7 +297,7 @@ void AGaiaCreature::TickMetabolism(float DeltaSeconds)
 	}
 	else
 	{
-		Health -= StarvationDamage * DeltaSeconds; // famine
+		Health -= StarvationDamage * DeltaSeconds;
 		OnHealthChanged.Broadcast(this, Health, MaxHealth);
 		if (Health <= 0.f)
 		{
@@ -320,7 +306,6 @@ void AGaiaCreature::TickMetabolism(float DeltaSeconds)
 		}
 	}
 
-	// Venin : degats par seconde.
 	if (VenomTimeLeft > 0.f)
 	{
 		VenomTimeLeft -= DeltaSeconds;
@@ -333,10 +318,6 @@ void AGaiaCreature::TickMetabolism(float DeltaSeconds)
 		}
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Ordres
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaCreature::CommandMoveTo(const FVector& Location)
 {
@@ -452,7 +433,7 @@ void AGaiaCreature::TickCommand(float DeltaSeconds)
 			else
 			{
 				Desired = (Other->GetActorLocation() - Location).GetSafeNormal2D();
-				SpeedScale = 1.25f; // charge : le predateur accelere pour rattraper sa proie
+				SpeedScale = 1.25f;
 			}
 		}
 		else if (Target->Implements<UGaiaEdible>())
@@ -485,7 +466,7 @@ void AGaiaCreature::TickCommand(float DeltaSeconds)
 	case EGaiaCommand::Graze:
 		if (!TryGraze() && GetWorld()->GetTimeSeconds() - LastEatTime > EatInterval * 3.f)
 		{
-			Command = EGaiaCommand::None; // plus rien a brouter
+			Command = EGaiaCommand::None;
 		}
 		break;
 	default:
@@ -504,17 +485,13 @@ void AGaiaCreature::TickCommand(float DeltaSeconds)
 		{
 			if (Command == EGaiaCommand::MoveTo)
 			{
-				Command = EGaiaCommand::None; // le joueur s'arrete au rivage
+				Command = EGaiaCommand::None;
 			}
 			return;
 		}
 		AddMovementInput(Desired, 1.f);
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Actions
-// ------------------------------------------------------------------------------------------------
 
 bool AGaiaCreature::TryAttack(AGaiaCreature* Target)
 {
@@ -576,7 +553,6 @@ bool AGaiaCreature::TryGraze()
 	}
 	LastEatTime = Now;
 	AddFood(Taken * BiomassFoodValue);
-	// Boucle gaienne : les dejections fertilisent le sol broute.
 	Flora->Fertilize(GetActorLocation() - GetActorForwardVector() * 300.f, 0.05f);
 	return true;
 }
@@ -600,7 +576,7 @@ void AGaiaCreature::GainXP(float Amount)
 		++Level;
 		XPToNextLevel *= 1.5f;
 		RecomputeStats(false);
-		Health = FMath::Min(MaxHealth, Health + MaxHealth * 0.25f); // petit soin a la montee de niveau
+		Health = FMath::Min(MaxHealth, Health + MaxHealth * 0.25f);
 		OnLevelUp.Broadcast(this, Level);
 		HandleLevelUp();
 	}
@@ -608,15 +584,13 @@ void AGaiaCreature::GainXP(float Amount)
 
 void AGaiaCreature::HandleLevelUp_Implementation()
 {
-	// PNJ : evolution automatique (une mutation tiree au hasard, ponderee par son vecu).
 	const TArray<FGaiaMutation> Choices = RollMutationChoices(1);
 	if (Choices.Num() > 0)
 	{
 		ApplyMutation(Choices[0]);
 		if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
 		{
-			// Une ligne par espece toutes les 20 s : le journal reste lisible quand un troupeau entier evolue.
-			Eco->PushEventThrottled(FString::Printf(TEXT("%s Nv%d mute : %s"), *SpeciesId.ToString(), Level, *Choices[0].DisplayName.ToString()),
+			Eco->PushEventThrottled(FString::Printf(TEXT("%s Lv%d mutates: %s"), *SpeciesId.ToString(), Level, *Choices[0].DisplayName.ToString()),
 				SpeciesId, 1, FName(*(SpeciesId.ToString() + TEXT(".mutation"))), 20.f);
 		}
 	}
@@ -655,7 +629,6 @@ float AGaiaCreature::TakeDamage(float DamageAmount, FDamageEvent const& DamageEv
 		LastAttacker = Attacker;
 		LastAttackedTime = GetWorld()->GetTimeSeconds();
 
-		// Epines : renvoi d'une partie des degats de melee.
 		const bool bIsMelee = DamageEvent.DamageTypeClass == nullptr || DamageEvent.DamageTypeClass == UDamageType::StaticClass();
 		if (bIsMelee && HasAbility(EGaiaAbility::Spikes))
 		{
@@ -684,7 +657,6 @@ void AGaiaCreature::Die(AActor* Killer)
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// Recompense du tueur : XP + nourriture pour les predateurs.
 	if (AGaiaCreature* KillerCreature = Cast<AGaiaCreature>(Killer))
 	{
 		if (!KillerCreature->IsDead())
@@ -698,7 +670,6 @@ void AGaiaCreature::Die(AActor* Killer)
 		}
 	}
 
-	// La carcasse nourrit le sol (boucle de recyclage).
 	if (AGaiaFloraManager* Flora = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>()->GetFloraManager())
 	{
 		Flora->Fertilize(GetActorLocation(), 0.6f);
@@ -736,10 +707,6 @@ float AGaiaCreature::GetFitness() const
 	return TimeAlive * 0.1f + FoodEaten * 0.05f + Kills * 8.f + Offspring * 15.f + (Level - 1) * 3.f;
 }
 
-// ------------------------------------------------------------------------------------------------
-// Mutations (systeme modulaire)
-// ------------------------------------------------------------------------------------------------
-
 USceneComponent* AGaiaCreature::GetSlotComponent(EGaiaMutationSlot Slot) const
 {
 	switch (Slot)
@@ -759,7 +726,6 @@ void AGaiaCreature::ApplyMutation(const FGaiaMutation& Mutation)
 		return;
 	}
 
-	// Un seul morceau par emplacement : la nouvelle mutation remplace l'ancienne.
 	const FName SlotTag(*StaticEnum<EGaiaMutationSlot>()->GetNameStringByValue(static_cast<int64>(Mutation.Slot)));
 	Mutations.RemoveAll([&Mutation](const FGaiaMutation& M) { return M.Slot == Mutation.Slot; });
 	for (int32 i = MutationMeshes.Num() - 1; i >= 0; --i)
@@ -773,7 +739,6 @@ void AGaiaCreature::ApplyMutation(const FGaiaMutation& Mutation)
 	}
 	Mutations.Add(Mutation);
 
-	// Greffe des morceaux de mesh sur le rig commun.
 	USceneComponent* SlotComp = GetSlotComponent(Mutation.Slot);
 	UMaterialInstanceDynamic* PartMaterial = ShapeMaterial ? UMaterialInstanceDynamic::Create(ShapeMaterial, this) : nullptr;
 	if (PartMaterial)
@@ -782,7 +747,6 @@ void AGaiaCreature::ApplyMutation(const FGaiaMutation& Mutation)
 	}
 	for (const FGaiaMutationPart& Part : Mutation.Parts)
 	{
-		// Mesh du kit s'il a ete importe, sinon forme du moteur de meme encombrement.
 		UStaticMesh* PartMesh = Part.Mesh.IsNull() ? nullptr : UGaiaDefaults::LoadIfExists<UStaticMesh>(Part.Mesh.ToSoftObjectPath().ToString());
 		if (!PartMesh)
 		{
@@ -826,7 +790,6 @@ TArray<FGaiaMutation> AGaiaCreature::RollMutationChoices(int32 Count) const
 		return M.MinLevel > Level || Mutations.ContainsByPredicate([&M](const FGaiaMutation& Owned) { return Owned.Id == M.Id; });
 	});
 
-	// Poids par famille selon le vecu de la creature.
 	auto StyleWeight = [this](EGaiaMutationStyle Style)
 	{
 		switch (Style)

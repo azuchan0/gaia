@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 3 : implementation de l'algorithme genetique et des populations.
 #include "Fauna/GaiaEvolutionManager.h"
 
 #include "Components/CapsuleComponent.h"
@@ -12,7 +11,6 @@ AGaiaEvolutionManager::AGaiaEvolutionManager()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	// Herbivore gregaire : forme des troupeaux (boids), broute la mousse et les plantes.
 	{
 		FGaiaSpeciesConfig& S = Species.AddDefaulted_GetRef();
 		S.SpeciesId = TEXT("Paturon");
@@ -24,7 +22,6 @@ AGaiaEvolutionManager::AGaiaEvolutionManager()
 		S.InitialCount = 28; S.MinPopulation = 12; S.MaxPopulation = 55;
 		S.SpawnBiomes = { EGaiaBiome::Grassland, EGaiaBiome::Forest, EGaiaBiome::Swamp };
 	}
-	// Predateur en meute legere.
 	{
 		FGaiaSpeciesConfig& S = Species.AddDefaulted_GetRef();
 		S.SpeciesId = TEXT("Croc");
@@ -37,7 +34,6 @@ AGaiaEvolutionManager::AGaiaEvolutionManager()
 		S.SpawnBiomes = { EGaiaBiome::Forest, EGaiaBiome::Grassland, EGaiaBiome::Desert };
 		S.StartLevelMin = 1; S.StartLevelMax = 3;
 	}
-	// Colosse omnivore : rare, lent, tres dangereux. Le joueur debutant doit le fuir.
 	{
 		FGaiaSpeciesConfig& S = Species.AddDefaulted_GetRef();
 		S.SpeciesId = TEXT("Colosse");
@@ -81,10 +77,6 @@ void AGaiaEvolutionManager::AppendLogLine(const FString& Line) const
 		&IFileManager::Get(), FILEWRITE_Append);
 }
 
-// ------------------------------------------------------------------------------------------------
-// Population
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaEvolutionManager::InitializePopulation(int32 Seed)
 {
 	ClearPopulation();
@@ -99,7 +91,7 @@ void AGaiaEvolutionManager::InitializePopulation(int32 Seed)
 	const AGaiaWorldGenerator* Gen = Eco ? Eco->GetWorldGenerator() : nullptr;
 	if (!Gen || !Gen->IsGenerated())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[GAIA] Pas de monde genere : population non initialisee."));
+		UE_LOG(LogTemp, Warning, TEXT("[GAIA] No generated world: population not initialized."));
 		return;
 	}
 
@@ -116,7 +108,7 @@ void AGaiaEvolutionManager::InitializePopulation(int32 Seed)
 		}
 	}
 	bInitialized = true;
-	UE_LOG(LogTemp, Log, TEXT("[GAIA] Population initiale : %d creatures"), Population.Num());
+	UE_LOG(LogTemp, Log, TEXT("[GAIA] Initial population: %d creatures"), Population.Num());
 }
 
 void AGaiaEvolutionManager::ClearPopulation()
@@ -156,7 +148,6 @@ AGaiaCreature* AGaiaEvolutionManager::SpawnCreature(const FGaiaSpeciesConfig& Co
 	Creature->InitializeCreature(Config.SpeciesId, Config.Diet, Genome, Config.Color, Level);
 	Creature->FinishSpawning(Transform);
 
-	// Les creatures de depart a haut niveau portent deja des mutations (lisibilite du danger).
 	for (int32 L = 2; L <= Level; ++L)
 	{
 		const TArray<FGaiaMutation> Choices = Creature->RollMutationChoices(1);
@@ -207,7 +198,7 @@ void AGaiaEvolutionManager::ManagePopulations()
 				Population.FilterByPredicate([&Config](const TObjectPtr<AGaiaCreature>& C) { return C->SpeciesId == Config.SpeciesId; }).Num(),
 				State ? State->HighestGeneration : 0);
 		}
-		UE_LOG(LogTemp, Log, TEXT("[GAIA] t=%.0fs  Populations : %s | %.0f FPS"), GetWorld()->GetTimeSeconds(), *Line, 1.f / FMath::Max(GetWorld()->GetDeltaSeconds(), 0.0001f));
+		UE_LOG(LogTemp, Log, TEXT("[GAIA] t=%.0fs  Populations: %s | %.0f FPS"), GetWorld()->GetTimeSeconds(), *Line, 1.f / FMath::Max(GetWorld()->GetDeltaSeconds(), 0.0001f));
 	}
 
 	for (const FGaiaSpeciesConfig& Config : Species)
@@ -218,17 +209,15 @@ void AGaiaEvolutionManager::ManagePopulations()
 			if (C->SpeciesId == Config.SpeciesId) { Members.Add(C); }
 		}
 
-		// Reproduction naturelle.
 		int32 AliveCount = Members.Num();
 		for (AGaiaCreature* C : Members)
 		{
 			if (TryReproduce(C, Config, AliveCount))
 			{
-				++AliveCount; // la capacite de charge tient compte des naissances de cette passe
+				++AliveCount;
 			}
 		}
 
-		// Reintroduction depuis l'archive si l'espece s'effondre.
 		FGaiaSpeciesRuntime& State = Runtime.FindOrAdd(Config.SpeciesId);
 		int32 Alive = AliveCount;
 		while (Alive < Config.MinPopulation)
@@ -242,7 +231,7 @@ void AGaiaEvolutionManager::ManagePopulations()
 			if (SpawnCreature(Config, Child, Location, Config.StartLevelMin))
 			{
 				GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>()->PushEvent(FString::Printf(
-					TEXT("Reintroduction : %s G%d (issu des meilleurs genomes)"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 1);
+					TEXT("Reintroduction: %s G%d (bred from the best genomes)"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 1);
 			}
 			State.HighestGeneration = FMath::Max(State.HighestGeneration, Child.Generation);
 			++State.Births;
@@ -262,7 +251,6 @@ bool AGaiaEvolutionManager::TryReproduce(AGaiaCreature* Parent, const FGaiaSpeci
 		return false;
 	}
 
-	// Partenaire : congenere proche et pas affame (reproduction sexuee = croisement).
 	AGaiaCreature* Mate = nullptr;
 	float BestDist = GA.MateSearchRadius;
 	for (AGaiaCreature* Other : Population)
@@ -304,11 +292,11 @@ bool AGaiaEvolutionManager::TryReproduce(AGaiaCreature* Parent, const FGaiaSpeci
 		UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
 		if (Eco && Child.Generation > State.HighestGeneration)
 		{
-			Eco->PushEvent(FString::Printf(TEXT("Nouvelle generation : %s G%d"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 2);
+			Eco->PushEvent(FString::Printf(TEXT("New generation: %s G%d"), *Config.SpeciesId.ToString(), Child.Generation), Config.SpeciesId, 2);
 		}
 		else if (Eco)
 		{
-			Eco->PushEventThrottled(FString::Printf(TEXT("Naissance : %s G%d%s"), *Config.SpeciesId.ToString(), Child.Generation,
+			Eco->PushEventThrottled(FString::Printf(TEXT("Birth: %s G%d%s"), *Config.SpeciesId.ToString(), Child.Generation,
 				Mate ? TEXT("") : TEXT(" (clone)")), Config.SpeciesId, 0, FName(*(Config.SpeciesId.ToString() + TEXT(".birth"))), 10.f);
 		}
 		State.HighestGeneration = FMath::Max(State.HighestGeneration, Child.Generation);
@@ -324,7 +312,6 @@ FGaiaGenome AGaiaEvolutionManager::BreedFromArchive(const FGaiaSpeciesRuntime& S
 	{
 		return GaiaGenetics::MakeRandom(Rng);
 	}
-	// Selection par tournoi de deux parents, croisement, mutation.
 	const FGaiaScoredGenome* A = GaiaGenetics::TournamentSelect(State.Archive, GA.TournamentSize, Rng);
 	const FGaiaScoredGenome* B = GaiaGenetics::TournamentSelect(State.Archive, GA.TournamentSize, Rng);
 	FGaiaGenome Child = GaiaGenetics::Crossover(A->Genome, B->Genome, Rng);
@@ -332,10 +319,6 @@ FGaiaGenome AGaiaEvolutionManager::BreedFromArchive(const FGaiaSpeciesRuntime& S
 	Child.Generation = FMath::Max(A->Genome.Generation, B->Genome.Generation) + 1;
 	return Child;
 }
-
-// ------------------------------------------------------------------------------------------------
-// Selection naturelle : enregistrement a la mort
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaEvolutionManager::HandleCreatureDied(AGaiaCreature* Creature, AActor* Killer)
 {
@@ -349,19 +332,18 @@ void AGaiaEvolutionManager::HandleCreatureDied(AGaiaCreature* Creature, AActor* 
 	{
 		if (const AGaiaCreature* Hunter = Cast<AGaiaCreature>(Killer))
 		{
-			Eco->PushEvent(FString::Printf(TEXT("%s Nv%d devore un %s G%d"), *Hunter->SpeciesId.ToString(), Hunter->Level,
+			Eco->PushEvent(FString::Printf(TEXT("%s Lv%d devours a %s G%d"), *Hunter->SpeciesId.ToString(), Hunter->Level,
 				*Creature->SpeciesId.ToString(), Creature->Genome.Generation), Hunter->SpeciesId, 1);
 		}
 		else
 		{
-			Eco->PushEventThrottled(FString::Printf(TEXT("Un %s G%d meurt %s"), *Creature->SpeciesId.ToString(), Creature->Genome.Generation,
-				Creature->Energy <= 0.f ? TEXT("de faim") : TEXT("d'epuisement")), Creature->SpeciesId, 0, FName(*(Creature->SpeciesId.ToString() + TEXT(".death"))), 10.f);
+			Eco->PushEventThrottled(FString::Printf(TEXT("A %s G%d dies of %s"), *Creature->SpeciesId.ToString(), Creature->Genome.Generation,
+				Creature->Energy <= 0.f ? TEXT("starvation") : TEXT("exhaustion")), Creature->SpeciesId, 0, FName(*(Creature->SpeciesId.ToString() + TEXT(".death"))), 10.f);
 		}
 	}
 	const FGaiaGenome& G = Creature->Genome;
 	++State.Deaths;
 
-	// Statistiques de la generation de l'individu.
 	if (State.History.Num() <= G.Generation)
 	{
 		const int32 OldNum = State.History.Num();
@@ -378,7 +360,6 @@ void AGaiaEvolutionManager::HandleCreatureDied(AGaiaCreature* Creature, AActor* 
 	Stats.SumAggression += G.Aggression;
 	Stats.SumSociability += G.Sociability;
 
-	// Archive des meilleurs genomes (elitisme).
 	FGaiaScoredGenome& Entry = State.Archive.AddDefaulted_GetRef();
 	Entry.Genome = G;
 	Entry.Fitness = Fitness;
@@ -407,5 +388,5 @@ void AGaiaEvolutionManager::ExportFitnessCurve() const
 	}
 	const FString Path = GaiaExport::GetExportRoot() / TEXT("Evolution") / TEXT("fitness_curve.csv");
 	FFileHelper::SaveStringToFile(Csv, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-	UE_LOG(LogTemp, Log, TEXT("[GAIA] Courbe de fitness exportee : %s"), *Path);
+	UE_LOG(LogTemp, Log, TEXT("[GAIA] Fitness curve exported: %s"), *Path);
 }

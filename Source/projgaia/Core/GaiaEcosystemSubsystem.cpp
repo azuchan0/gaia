@@ -1,4 +1,3 @@
-// Projet GAIA - Implementation du sous-systeme d'ecosysteme.
 #include "Core/GaiaEcosystemSubsystem.h"
 
 #include "Core/GaiaDefaults.h"
@@ -20,7 +19,6 @@ AGaiaWorldGenerator* UGaiaEcosystemSubsystem::GetWorldGenerator() const
 {
 	if (!WorldGenerator.IsValid())
 	{
-		// Repli : un generateur pose dans le niveau mais pas encore enregistre.
 		for (TActorIterator<AGaiaWorldGenerator> It(GetWorld()); It; ++It)
 		{
 			const_cast<UGaiaEcosystemSubsystem*>(this)->WorldGenerator = *It;

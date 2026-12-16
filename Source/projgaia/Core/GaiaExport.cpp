@@ -1,4 +1,3 @@
-// Projet GAIA - Implementation de l'export PNG / CSV.
 #include "Core/GaiaExport.h"
 
 #include "IImageWrapper.h"
@@ -15,12 +14,12 @@ namespace
 		TSharedPtr<IImageWrapper> Wrapper = Module.CreateImageWrapper(EImageFormat::PNG);
 		if (!Wrapper.IsValid() || !Wrapper->SetRaw(Data, Size, Width, Height, Format, BitDepth))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[GAIA] Echec d'encodage PNG : %s"), *Path);
+			UE_LOG(LogTemp, Warning, TEXT("[GAIA] PNG encoding failed: %s"), *Path);
 			return false;
 		}
 		const TArray64<uint8> Compressed = Wrapper->GetCompressed();
 		const bool bOk = FFileHelper::SaveArrayToFile(Compressed, *Path);
-		UE_LOG(LogTemp, Log, TEXT("[GAIA] Export %s : %s"), bOk ? TEXT("OK") : TEXT("ECHEC"), *Path);
+		UE_LOG(LogTemp, Log, TEXT("[GAIA] Export %s: %s"), bOk ? TEXT("OK") : TEXT("FAILED"), *Path);
 		return bOk;
 	}
 }

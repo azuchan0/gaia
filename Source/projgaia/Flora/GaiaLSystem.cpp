@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 2 : implementation du L-system.
 #include "Flora/GaiaLSystem.h"
 
 void FGaiaMeshData::Reset()
@@ -11,7 +10,6 @@ void FGaiaMeshData::Reset()
 
 void FGaiaMeshData::AddTriangle(int32 A, int32 B, int32 C, const FVector& OutwardHint)
 {
-	// Convention Unreal : la face visible a pour normale (C - A) x (B - A).
 	const FVector Normal = FVector::CrossProduct(Vertices[C] - Vertices[A], Vertices[B] - Vertices[A]);
 	if (FVector::DotProduct(Normal, OutwardHint) >= 0.f)
 	{
@@ -25,7 +23,6 @@ void FGaiaMeshData::AddTriangle(int32 A, int32 B, int32 C, const FVector& Outwar
 
 FString FGaiaLSystem::Expand(const FGaiaPlantSpecies& Species, FRandomStream& Rng, int32 MaxLength)
 {
-	// Regroupe les regles par predecesseur pour un tirage pondere rapide.
 	TMap<TCHAR, TArray<const FGaiaLSystemRule*>> RulesBySymbol;
 	for (const FGaiaLSystemRule& R : Species.Rules)
 	{
@@ -45,7 +42,7 @@ FString FGaiaLSystem::Expand(const FGaiaPlantSpecies& Species, FRandomStream& Rn
 			const TArray<const FGaiaLSystemRule*>* Candidates = RulesBySymbol.Find(C);
 			if (!Candidates)
 			{
-				Next.AppendChar(C); // symbole terminal : recopie
+				Next.AppendChar(C);
 				continue;
 			}
 			float Total = 0.f;
@@ -62,7 +59,6 @@ FString FGaiaLSystem::Expand(const FGaiaPlantSpecies& Species, FRandomStream& Rn
 		Current = MoveTemp(Next);
 		if (Current.Len() > MaxLength)
 		{
-			// Garde-fou : la croissance exponentielle d'un L-system peut exploser la memoire.
 			break;
 		}
 	}
@@ -74,7 +70,7 @@ namespace
 	struct FTurtle
 	{
 		FVector Position = FVector::ZeroVector;
-		FQuat Orientation = FQuat::Identity; // axe local Z = direction de croissance (heading)
+		FQuat Orientation = FQuat::Identity;
 		int32 Depth = 0;
 	};
 
@@ -111,7 +107,6 @@ namespace
 
 	void AddLeaf(FGaiaMeshData& Out, const FVector& Center, const FQuat& Orientation, float Size, const FLinearColor& Color)
 	{
-		// Octaedre aplati oriente selon la branche : lisible et peu couteux.
 		const FVector Up = Orientation.GetAxisZ() * Size * 0.6f;
 		const FVector AX = Orientation.GetAxisX() * Size;
 		const FVector AY = Orientation.GetAxisY() * Size;
@@ -162,7 +157,6 @@ void FGaiaLSystem::BuildMesh(const FString& Word, const FGaiaPlantSpecies& Speci
 				const float R0 = Species.BaseRadius * FMath::Pow(Species.RadiusDecay, static_cast<float>(T.Depth));
 				AddCylinder(Out, Start, T.Position, R0, R0 * 0.9f, Species.TrunkColor, CylinderSides);
 			}
-			// Tropisme : on fait pivoter le cap vers +Z (ou -Z si negatif).
 			if (!FMath::IsNearlyZero(Species.Tropism))
 			{
 				const FVector Heading = T.Orientation.GetAxisZ();
@@ -194,7 +188,7 @@ void FGaiaLSystem::BuildMesh(const FString& Word, const FGaiaPlantSpecies& Speci
 			AddLeaf(Out, T.Position, T.Orientation, Species.LeafSize * Rng.FRandRange(0.8f, 1.2f), Species.LeafColor);
 			break;
 		default:
-			break; // symboles de reecriture uniquement
+			break;
 		}
 	}
 }

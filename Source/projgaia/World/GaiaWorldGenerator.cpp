@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 1 : implementation du generateur de monde.
 #include "World/GaiaWorldGenerator.h"
 
 #include "World/GaiaNoise.h"
@@ -22,7 +21,7 @@ AGaiaWorldGenerator::AGaiaWorldGenerator()
 
 	TerrainMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("TerrainMesh"));
 	RootComponent = TerrainMesh;
-	TerrainMesh->bUseAsyncCooking = false; // collision disponible immediatement pour placer les creatures
+	TerrainMesh->bUseAsyncCooking = false;
 	TerrainMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	TerrainMesh->SetCastShadow(true);
 
@@ -54,32 +53,24 @@ void AGaiaWorldGenerator::OnConstruction(const FTransform& Transform)
 	}
 }
 
-// ------------------------------------------------------------------------------------------------
-// Presets
-// ------------------------------------------------------------------------------------------------
-
 FGaiaWorldParams AGaiaWorldGenerator::MakePresetParams(EGaiaWorldPreset InPreset, const FGaiaWorldParams& Base)
 {
 	FGaiaWorldParams P = Base;
 	switch (InPreset)
 	{
 	case EGaiaWorldPreset::Archipelago:
-		// Beaucoup d'eau, iles morcelees et humides : recifs et mangroves.
 		P.NoiseScale = 3.6f; P.Roughness = 0.52f; P.SeaLevel = 0.48f; P.IslandFalloff = 0.85f;
 		P.Humidity = 0.68f; P.AltitudeScale = 5000.f; P.DomainWarp = 0.5f;
 		break;
 	case EGaiaWorldPreset::Pangaea:
-		// Un grand continent tempere : prairies, forets, quelques sommets.
 		P.NoiseScale = 1.8f; P.Roughness = 0.48f; P.SeaLevel = 0.30f; P.IslandFalloff = 0.55f;
 		P.Humidity = 0.5f; P.AltitudeScale = 6500.f; P.DomainWarp = 0.3f;
 		break;
 	case EGaiaWorldPreset::AridHighlands:
-		// Relief tres accidente et sec : deserts, montagnes, neiges.
 		P.NoiseScale = 2.4f; P.Roughness = 0.6f; P.SeaLevel = 0.2f; P.IslandFalloff = 0.3f;
 		P.Humidity = 0.22f; P.AltitudeScale = 9500.f; P.DomainWarp = 0.6f;
 		break;
 	case EGaiaWorldPreset::Wetlands:
-		// Terres basses detrempees : marais, champignons, faible relief.
 		P.NoiseScale = 2.8f; P.Roughness = 0.42f; P.SeaLevel = 0.36f; P.IslandFalloff = 0.5f;
 		P.Humidity = 0.92f; P.AltitudeScale = 2800.f; P.DomainWarp = 0.8f;
 		break;
@@ -102,10 +93,6 @@ void AGaiaWorldGenerator::RandomizeSeedAndGenerate()
 	Generate();
 }
 
-// ------------------------------------------------------------------------------------------------
-// Generation
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaWorldGenerator::Generate()
 {
 	const double StartTime = FPlatformTime::Seconds();
@@ -120,9 +107,9 @@ void AGaiaWorldGenerator::Generate()
 	SolveBiomes(ActiveParams);
 	BuildMesh(ActiveParams);
 
-	UE_LOG(LogTemp, Log, TEXT("[GAIA] Monde genere (%s, seed %d) en %.0f ms - WFC %s en %d essai(s)"),
+	UE_LOG(LogTemp, Log, TEXT("[GAIA] World generated (%s, seed %d) in %.0f ms - WFC %s in %d attempt(s)"),
 		*GaiaBiome::GetPresetName(Preset), ActiveParams.Seed, (FPlatformTime::Seconds() - StartTime) * 1000.0,
-		bWFCSucceeded ? TEXT("resolu") : TEXT("en repli"), WFCAttemptsUsed);
+		bWFCSucceeded ? TEXT("solved") : TEXT("fallback"), WFCAttemptsUsed);
 
 	UWorld* World = GetWorld();
 	if (World && World->IsGameWorld())
@@ -146,7 +133,6 @@ void AGaiaWorldGenerator::GenerateHeightAndMoisture(const FGaiaWorldParams& P)
 	RawHeights01.SetNumUninitialized(Num);
 	Moisture.SetNumUninitialized(Num);
 
-	// Trois bruits independants derives de la meme graine.
 	const FGaiaPerlinNoise HeightNoise(P.Seed);
 	const FGaiaPerlinNoise MoistureNoise(P.Seed * 31 + 7919);
 	const FGaiaPerlinNoise WarpNoise(P.Seed * 17 + 104729);
@@ -163,38 +149,31 @@ void AGaiaWorldGenerator::GenerateHeightAndMoisture(const FGaiaWorldParams& P)
 			const float NX = U * P.NoiseScale;
 			const float NY = V * P.NoiseScale;
 
-			// Distorsion de domaine : on decale les coordonnees par un autre bruit.
 			const float WX = P.DomainWarp * WarpNoise.FBM(NX + 5.2f, NY + 1.3f, 3, 2.f, 0.5f);
 			const float WY = P.DomainWarp * WarpNoise.FBM(NX + 9.7f, NY + 2.8f, 3, 2.f, 0.5f);
 
-			// fBm de base + un peu de bruit "ridged" pour dessiner des cretes montagneuses.
-			// Le fBm normalise reste proche de [-0.4, 0.4] : on l'amplifie pour garder du contraste face a l'effet ile.
 			float H = HeightNoise.FBM(NX + WX, NY + WY, P.Octaves, P.Lacunarity, P.Roughness) * 1.1f + 0.5f;
 			const float Ridge = HeightNoise.Ridged(NX * 0.7f + 40.f, NY * 0.7f + 40.f, FMath::Max(1, P.Octaves - 2), P.Lacunarity, P.Roughness);
 			H = H * 0.8f + Ridge * 0.2f * H * 2.f;
 
-			// Effet ile : distance radiale au centre, attenuation progressive vers les bords.
 			const float DX = U - 0.5f;
 			const float DY = V - 0.5f;
-			const float Dist = FMath::Sqrt(DX * DX + DY * DY) * 2.f; // 0 au centre, ~1.41 aux coins
+			const float Dist = FMath::Sqrt(DX * DX + DY * DY) * 2.f;
 			H -= P.IslandFalloff * FMath::SmoothStep(0.45f, 1.15f, Dist) * 0.6f;
 
 			RawHeights01[Y * Res + X] = H;
 			MinH = FMath::Min(MinH, H);
 			MaxH = FMath::Max(MaxH, H);
 
-			// Humidite : bruit propre + biais global + les basses terres sont plus humides.
 			const float M = MoistureNoise.FBM(NX * 1.3f + 100.f, NY * 1.3f + 100.f, 4, 2.f, 0.5f) * 0.5f + 0.5f;
 			Moisture[Y * Res + X] = M;
 		}
 	}
 
-	// Normalisation de l'altitude dans [0,1] : le niveau de la mer garde le meme sens quel que soit le bruit.
 	const float Range = FMath::Max(MaxH - MinH, KINDA_SMALL_NUMBER);
 	for (int32 i = 0; i < Num; ++i)
 	{
 		RawHeights01[i] = (RawHeights01[i] - MinH) / Range;
-		// Courbe d'altitude : au-dessus de la mer, on creuse le profil pour que les sommets restent rares.
 		if (RawHeights01[i] > P.SeaLevel)
 		{
 			const float Rel = (RawHeights01[i] - P.SeaLevel) / FMath::Max(1.f - P.SeaLevel, KINDA_SMALL_NUMBER);
@@ -210,7 +189,7 @@ EGaiaBiome AGaiaWorldGenerator::ClassifyBiome(float H, float M, float Sea)
 	if (H < Sea - 0.07f) { return EGaiaBiome::DeepWater; }
 	if (H < Sea) { return EGaiaBiome::Reef; }
 
-	const float Rel = (H - Sea) / FMath::Max(1.f - Sea, KINDA_SMALL_NUMBER); // altitude relative au-dessus de la mer
+	const float Rel = (H - Sea) / FMath::Max(1.f - Sea, KINDA_SMALL_NUMBER);
 	if (Rel < 0.04f) { return EGaiaBiome::Beach; }
 	if (Rel > 0.9f) { return EGaiaBiome::Snow; }
 	if (Rel > 0.7f) { return M > 0.8f ? EGaiaBiome::Forest : EGaiaBiome::Mountain; }
@@ -242,9 +221,8 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 	const int32 NB = FGaiaWFC::NumBiomes;
 	const float Scale = static_cast<float>(GeneratedResolution - 1) / (G - 1);
 
-	static const FGaiaWFC Solver; // les regles d'adjacence sont constantes
+	static const FGaiaWFC Solver;
 
-	// A priori de chaque cellule : fort pour le biome "ideal", moyen pour ses voisins compatibles, faible sinon.
 	TArray<float> Priors;
 	Priors.SetNumUninitialized(G * G * NB);
 	TArray<EGaiaBiome> Ideal;
@@ -271,12 +249,10 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 	bWFCSucceeded = Solver.Solve(G, G, Priors, P.Seed, P.WFCMaxAttempts, BiomeGrid, WFCAttemptsUsed);
 	if (!bWFCSucceeded)
 	{
-		// Repli robuste : classification directe (le monde reste jouable).
-		UE_LOG(LogTemp, Warning, TEXT("[GAIA] WFC sans solution apres %d essais : repli sur la classification directe."), WFCAttemptsUsed);
+		UE_LOG(LogTemp, Warning, TEXT("[GAIA] WFC found no solution after %d attempts: falling back to direct classification."), WFCAttemptsUsed);
 		BiomeGrid = Ideal;
 	}
 
-	// Biome de chaque sommet = tuile WFC la plus proche.
 	const int32 Res = GeneratedResolution;
 	VertexBiomes.SetNumUninitialized(Res * Res);
 	for (int32 Y = 0; Y < Res; ++Y)
@@ -289,8 +265,6 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 		}
 	}
 
-	// Masques lisses des biomes bas : les tuiles WFC sont carrees, un ecretage direct creuserait des fosses
-	// carrees. On floute les masques (filtre boite separable, rayon = une tuile) et on interpole les altitudes.
 	TArray<float> LowMask, WaterMask;
 	LowMask.SetNumZeroed(Res * Res);
 	WaterMask.SetNumZeroed(Res * Res);
@@ -332,8 +306,6 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 	BoxBlur(LowMask);
 	BoxBlur(WaterMask);
 
-	// Altitude finale : l'eau est une surface plane au niveau de la mer ; les terres descendent en pente douce
-	// vers l'eau et vers les plages / marais voisins.
 	FinalHeights01.SetNumUninitialized(Res * Res);
 	for (int32 i = 0; i < Res * Res; ++i)
 	{
@@ -351,7 +323,6 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 		FinalHeights01[i] = H;
 	}
 
-	// Conserves pour le rendu : rivages doux et profondeur des fonds marins.
 	WaterSmooth = WaterMask;
 	WaterDepth01.SetNumUninitialized(Res * Res);
 	for (int32 i = 0; i < Res * Res; ++i)
@@ -362,7 +333,6 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 
 namespace
 {
-	/** Palette secondaire de chaque biome : le bruit de variation melange les deux tons (valeurs sRGB). */
 	FLinearColor BiomeAltColor(EGaiaBiome Biome)
 	{
 		switch (Biome)
@@ -380,7 +350,6 @@ namespace
 		}
 	}
 
-	/** Spline de Catmull-Rom 1D. */
 	float CatmullRom(float P0, float P1, float P2, float P3, float T)
 	{
 		const float T2 = T * T, T3 = T2 * T;
@@ -402,7 +371,6 @@ float AGaiaWorldGenerator::SampleGroundHeight01(float GX, float GY) const
 	const int32 Y1 = FMath::Min(FMath::FloorToInt(GY), Res - 2);
 	const float TX = GX - X1, TY = GY - Y1;
 
-	// Bicubique (Catmull-Rom) bornee par les 4 sommets voisins : pas de depassement sous la mer ni de pics parasites.
 	auto H = [this, Res](int32 X, int32 Y) { return FinalHeights01[FMath::Clamp(Y, 0, Res - 1) * Res + FMath::Clamp(X, 0, Res - 1)]; };
 	float Rows[4];
 	for (int32 k = 0; k < 4; ++k)
@@ -414,7 +382,6 @@ float AGaiaWorldGenerator::SampleGroundHeight01(float GX, float GY) const
 	const float A = H(X1, Y1), B = H(X1 + 1, Y1), C = H(X1, Y1 + 1), D = H(X1 + 1, Y1 + 1);
 	Height = FMath::Clamp(Height, FMath::Min(FMath::Min(A, B), FMath::Min(C, D)), FMath::Max(FMath::Max(A, B), FMath::Max(C, D)));
 
-	// Micro-relief sur les terres seulement, attenue pres de l'eau.
 	const float Sea = ActiveParams.SeaLevel;
 	const float Land = FMath::SmoothStep(Sea + 0.004f, Sea + 0.05f, Height);
 	if (Land > 0.f && DetailAmplitude > 0.f)
@@ -431,7 +398,6 @@ FLinearColor AGaiaWorldGenerator::ComputeRenderColor(float GX, float GY, float H
 	const int32 G = P.BiomeGridResolution;
 	const float GridScale = static_cast<float>(G - 1) / (GeneratedResolution - 1);
 
-	// Biome : melange bilineaire des 4 tuiles WFC voisines ; chaque biome varie entre deux tons selon un bruit.
 	const float BX = FMath::Clamp(GX * GridScale, 0.f, static_cast<float>(G - 1));
 	const float BY = FMath::Clamp(GY * GridScale, 0.f, static_cast<float>(G - 1));
 	const int32 X0 = FMath::FloorToInt(BX), Y0 = FMath::FloorToInt(BY);
@@ -445,34 +411,29 @@ FLinearColor AGaiaWorldGenerator::ComputeRenderColor(float GX, float GY, float H
 
 	const float Sea = P.SeaLevel;
 	const float Water = SampleBilinear(WaterSmooth, GX, GY);
-	const float Fine = DetailNoise.Noise(GX * 0.7f + 50.f, GY * 0.7f + 50.f); // grain fin [-1,1]
+	const float Fine = DetailNoise.Noise(GX * 0.7f + 50.f, GY * 0.7f + 50.f);
 
 	if (Height01 < Sea + 0.002f && HasWaterSurface())
 	{
-		// Fonds marins vus a travers l'eau : sable clair pres du rivage, bleu profond au large.
 		const float Depth = SampleBilinear(WaterDepth01, GX, GY);
 		FLinearColor Bed = FMath::Lerp(ShallowSeabedColor, C, FMath::SmoothStep(0.f, 0.35f, Depth));
 		Bed = FMath::Lerp(Bed, BiomeAltColor(EGaiaBiome::DeepWater), FMath::SmoothStep(0.3f, 1.f, Depth));
 		return Bed * (1.f + 0.06f * Fine);
 	}
 
-	// Rivage : sable mouille le long de l'eau.
 	const float Shore = FMath::SmoothStep(0.08f, 0.45f, Water) * (1.f - FMath::SmoothStep(Sea + 0.02f, Sea + 0.06f, Height01));
 	C = FMath::Lerp(C, WetSandColor, Shore * 0.8f);
 
-	// Pentes rocheuses : la roche affleure des que la pente depasse ~30 degres.
 	const float Rel = FMath::Clamp((Height01 - Sea) / FMath::Max(1.f - Sea, KINDA_SMALL_NUMBER), 0.f, 1.f);
 	const float Slope = 1.f - FMath::Clamp(Normal.Z, 0.f, 1.f);
 	const float Rock = FMath::SmoothStep(0.10f, 0.26f, Slope + 0.03f * Fine) * (1.f - Shore);
 	C = FMath::Lerp(C, FMath::Lerp(RockColor, RockDarkColor, Var), Rock);
 
-	// Neige sur les sommets plats ; sommets plus froids et desatures.
 	const float Snow = FMath::SmoothStep(0.80f, 0.90f, Rel + 0.04f * Fine) * (1.f - FMath::SmoothStep(0.18f, 0.32f, Slope));
 	C = FMath::Lerp(C, GaiaBiome::GetColor(EGaiaBiome::Snow), Snow);
 	const float Grey = (C.R + C.G + C.B) / 3.f;
 	C = FMath::Lerp(C, FLinearColor(Grey, Grey, Grey * 1.05f), FMath::SmoothStep(0.5f, 0.85f, Rel) * 0.35f * (1.f - Snow));
 
-	// Grain fin et lumiere d'altitude legere.
 	return C * (0.94f + 0.08f * Rel + 0.05f * Fine);
 }
 
@@ -497,7 +458,6 @@ void AGaiaWorldGenerator::UpdateWaterSurface(const FGaiaWorldParams& P)
 	{
 		return;
 	}
-	// Le plan du moteur mesure 100 x 100 cm : on le dimensionne a la taille du terrain.
 	const float Size = (GeneratedResolution - 1) * P.CellSize;
 	WaterSurface->SetRelativeLocation(FVector(0.f, 0.f, P.SeaLevel * P.AltitudeScale + 15.f));
 	WaterSurface->SetRelativeScale3D(FVector(Size / 100.f, Size / 100.f, 1.f));
@@ -517,7 +477,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 	UpdateWaterSurface(P);
 	const bool bWater = HasWaterSurface();
 
-	// 1) Relief affiche : sol lisse + fonds marins creuses sous la surface de l'eau.
 	TArray<float> RenderH;
 	RenderH.SetNumUninitialized(Num);
 	ParallelFor(RR, [&](int32 Y)
@@ -550,12 +509,10 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 		{
 			const int32 i = Y * RR + X;
 			Vertices[i] = FVector(X * Step - Half, Y * Step - Half, RenderH[i] * P.AltitudeScale);
-			// UV = centre des texels de la grille de simulation : la texture d'overlay tombe pile sur les cellules.
 			UVs[i] = FVector2D((static_cast<float>(X) / S + 0.5f) / Res, (static_cast<float>(Y) / S + 0.5f) / Res);
 		}
 	}
 
-	// 2) Normales par differences centrales.
 	for (int32 Y = 0; Y < RR; ++Y)
 	{
 		for (int32 X = 0; X < RR; ++X)
@@ -570,7 +527,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 		}
 	}
 
-	// 3) Couleurs (sRGB, linearisees par le materiau). Sans plan d'eau, l'eau reste peinte en bleu sur le terrain.
 	ParallelFor(RR, [&](int32 Y)
 	{
 		for (int32 X = 0; X < RR; ++X)
@@ -590,7 +546,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 			DisplayColors[i] = C;
 		}
 	});
-	// Couleurs de base a la resolution de simulation (exports, apercu des biomes).
 	for (int32 Y = 0; Y < Res; ++Y)
 	{
 		for (int32 X = 0; X < Res; ++X)
@@ -599,7 +554,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 		}
 	}
 
-	// 4) Triangles (ordre des sommets choisi pour que la face visible regarde +Z).
 	Triangles.Reset((RR - 1) * (RR - 1) * 6);
 	for (int32 Y = 0; Y < RR - 1; ++Y)
 	{
@@ -617,10 +571,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 	TerrainMesh->ClearAllMeshSections();
 	TerrainMesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, DisplayColors, Tangents, false);
 
-	// 5) Collision du sol en jeu. Dans UE 5.9, la collision "complexe" d'un ProceduralMesh se comporte comme une
-	//    coque convexe englobant tout le terrain (le joueur tombait a travers ou flottait au-dessus). On construit
-	//    donc nous-memes la collision simple : une colonne convexe par carre de 2 x 2 cellules (8 m), dont le
-	//    dessus suit le sol de GetGroundZ (l'eau reste une surface praticable, sans les fonds marins).
 	{
 		UWorld* World = GetWorld();
 		const bool bGameWorld = World && World->IsGameWorld();
@@ -658,7 +608,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 							MinZ = FMath::Min(MinZ, Z);
 						}
 					}
-					// Base de la colonne, 20 m sous le point le plus bas du carre.
 					const int32 NumTop = Hull.Num();
 					for (int32 k = 0; k < NumTop; ++k)
 					{
@@ -673,8 +622,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 			CollisionMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 			CollisionMesh->SetCastShadow(false);
 			CollisionMesh->RegisterComponent();
-			// Section invisible sans collision : donne au composant des bornes couvrant le terrain (sans elle, bornes
-			// nulles a l'origine et les requetes de trace, donc les clics, ignorent la collision).
 			{
 				float MinZ = TNumericLimits<float>::Max(), MaxZ = TNumericLimits<float>::Lowest();
 				for (const float Z : GroundZ) { MinZ = FMath::Min(MinZ, Z); MaxZ = FMath::Max(MaxZ, Z); }
@@ -692,8 +639,6 @@ void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 
 void AGaiaWorldGenerator::ApplyColorOverlay(const TArray<FLinearColor>& Overlay)
 {
-	// L'overlay passe par une texture lue par M_GaiaTerrain (parametres "Overlay" / "OverlayStrength") :
-	// on ne touche ni au mesh ni a sa collision a chaque pas de l'automate.
 	const int32 Res = GeneratedResolution;
 	if (!IsGenerated() || Overlay.Num() != Res * Res || !OverlayTexture || !OverlayTexture->GetPlatformData())
 	{
@@ -709,7 +654,6 @@ void AGaiaWorldGenerator::ApplyColorOverlay(const TArray<FLinearColor>& Overlay)
 	for (int32 i = 0; i < Res * Res; ++i)
 	{
 		const FLinearColor& O = Overlay[i];
-		// Valeurs sRGB ecrites telles quelles : la texture sRGB les linearise comme le materiau linearise les sommets.
 		Texels[i] = FColor(
 			static_cast<uint8>(FMath::Clamp(O.R, 0.f, 1.f) * 255.f),
 			static_cast<uint8>(FMath::Clamp(O.G, 0.f, 1.f) * 255.f),
@@ -722,8 +666,6 @@ void AGaiaWorldGenerator::ApplyColorOverlay(const TArray<FLinearColor>& Overlay)
 
 void AGaiaWorldGenerator::SetupTerrainMaterial()
 {
-	// Le materiau terrain du projet remplace aussi l'ancien materiau "couleur de sommet" encore reference par
-	// les niveaux sauvegardes avant la refonte (il n'a ni grain ni overlay de flore).
 	if (!TerrainMaterial || TerrainMaterial->GetPathName().StartsWith(TEXT("/Engine/"))
 		|| TerrainMaterial->GetPathName() == UGaiaDefaults::VertexColorMaterialPath)
 	{
@@ -738,7 +680,6 @@ void AGaiaWorldGenerator::SetupTerrainMaterial()
 	}
 	TerrainMesh->SetMaterial(0, TerrainMaterial);
 
-	// Texture d'overlay a la resolution de la simulation, transparente au depart (seulement en jeu).
 	UWorld* World = GetWorld();
 	if (!World || !World->IsGameWorld())
 	{
@@ -768,10 +709,6 @@ void AGaiaWorldGenerator::SetupTerrainMaterial()
 	TerrainMesh->SetMaterial(0, TerrainMID);
 }
 
-// ------------------------------------------------------------------------------------------------
-// Requetes
-// ------------------------------------------------------------------------------------------------
-
 FIntPoint AGaiaWorldGenerator::WorldToGrid(const FVector& WorldLocation) const
 {
 	if (!IsGenerated()) { return FIntPoint::ZeroValue; }
@@ -787,8 +724,6 @@ FVector AGaiaWorldGenerator::GridToWorld(int32 X, int32 Y) const
 	if (!IsGenerated()) { return GetActorLocation(); }
 	X = FMath::Clamp(X, 0, GeneratedResolution - 1);
 	Y = FMath::Clamp(Y, 0, GeneratedResolution - 1);
-	// Calcule depuis la grille de simulation : le maillage affiche est plus fin (RenderSubdivision), ses
-	// sommets ne correspondent pas aux cases.
 	const float Half = (GeneratedResolution - 1) * ActiveParams.CellSize * 0.5f;
 	const FVector Local(X * ActiveParams.CellSize - Half, Y * ActiveParams.CellSize - Half, SampleGroundHeight01(X, Y) * ActiveParams.AltitudeScale);
 	return GetActorTransform().TransformPosition(Local);
@@ -798,7 +733,6 @@ bool AGaiaWorldGenerator::RaycastGround(const FVector& Origin, const FVector& Di
 {
 	if (!IsGenerated()) { return false; }
 	const FVector Dir = Direction.GetSafeNormal();
-	// Marche le long du rayon (pas d'un tiers de cellule) puis affine par dichotomie au passage sous le sol.
 	const float Step = ActiveParams.CellSize / 3.f;
 	float PrevT = 0.f;
 	for (float T = Step; T <= MaxDistance; T += Step)
@@ -806,7 +740,6 @@ bool AGaiaWorldGenerator::RaycastGround(const FVector& Origin, const FVector& Di
 		const FVector P = Origin + Dir * T;
 		if (!IsInsideWorld(P))
 		{
-			// Hors carte : on continue tant que le rayon peut encore y entrer.
 			PrevT = T;
 			continue;
 		}
@@ -901,12 +834,8 @@ bool AGaiaWorldGenerator::FindRandomLocation(FRandomStream& Rng, const TArray<EG
 FString AGaiaWorldGenerator::GetDescription() const
 {
 	return FString::Printf(TEXT("%s  |  seed %d  |  WFC %s"), *GaiaBiome::GetPresetName(Preset), ActiveParams.Seed,
-		bWFCSucceeded ? TEXT("OK") : TEXT("repli"));
+		bWFCSucceeded ? TEXT("OK") : TEXT("fallback"));
 }
-
-// ------------------------------------------------------------------------------------------------
-// Export (interoperabilite avec la partie 2 et import Landscape)
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaWorldGenerator::ExportMaps() const
 {
@@ -917,7 +846,6 @@ void AGaiaWorldGenerator::ExportMaps() const
 		*GaiaBiome::GetPresetName(Preset).Replace(TEXT(" "), TEXT("_")), ActiveParams.Seed);
 	IFileManager::Get().MakeDirectory(*Dir, true);
 
-	// 1) Heightmap 16 bits (importable telle quelle dans un Landscape).
 	TArray<uint16> Height16;
 	Height16.SetNumUninitialized(Res * Res);
 	for (int32 i = 0; i < Res * Res; ++i)
@@ -926,7 +854,6 @@ void AGaiaWorldGenerator::ExportMaps() const
 	}
 	GaiaExport::SaveGray16(Dir / TEXT("heightmap_16bit.png"), Res, Res, Height16);
 
-	// 2) Humidite 8 bits.
 	TArray<uint8> Moist8;
 	Moist8.SetNumUninitialized(Res * Res);
 	for (int32 i = 0; i < Res * Res; ++i)
@@ -935,7 +862,6 @@ void AGaiaWorldGenerator::ExportMaps() const
 	}
 	GaiaExport::SaveGray8(Dir / TEXT("moisture.png"), Res, Res, Moist8);
 
-	// 3) Masque RGB pour un Landscape Material a 3 couches : R = sable/desert, G = vegetation, B = roche/neige.
 	TArray<FColor> Mask, Preview;
 	Mask.SetNumUninitialized(Res * Res);
 	Preview.SetNumUninitialized(Res * Res);
@@ -951,7 +877,6 @@ void AGaiaWorldGenerator::ExportMaps() const
 	GaiaExport::SaveColor(Dir / TEXT("biome_mask_rgb.png"), Res, Res, Mask);
 	GaiaExport::SaveColor(Dir / TEXT("biome_preview.png"), Res, Res, Preview);
 
-	// 4) Grilles CSV (index de biome par sommet + grille WFC brute).
 	GaiaExport::SaveCSV(Dir / TEXT("biomes_per_vertex.csv"), Res, Res, [this, Res](int32 X, int32 Y)
 	{
 		return FString::FromInt(static_cast<int32>(VertexBiomes[Y * Res + X]));
@@ -962,16 +887,15 @@ void AGaiaWorldGenerator::ExportMaps() const
 		return FString::FromInt(static_cast<int32>(BiomeGrid[Y * G + X]));
 	});
 
-	// 5) Parametres (reproductibilite) + aide a l'import Landscape.
 	FString Txt;
 	Txt += FString::Printf(TEXT("Preset=%s\nSeed=%d\nResolution=%d\nCellSize=%.1f\nNoiseScale=%.3f\nRoughness=%.3f\nOctaves=%d\nLacunarity=%.3f\nDomainWarp=%.3f\n"),
 		*GaiaBiome::GetPresetName(Preset), ActiveParams.Seed, Res, ActiveParams.CellSize, ActiveParams.NoiseScale,
 		ActiveParams.Roughness, ActiveParams.Octaves, ActiveParams.Lacunarity, ActiveParams.DomainWarp);
-	Txt += FString::Printf(TEXT("AltitudeScale=%.1f\nSeaLevel=%.3f\nIslandFalloff=%.3f\nHumidity=%.3f\nBiomeGridResolution=%d\nWFC=%s (%d essais)\n\n"),
+	Txt += FString::Printf(TEXT("AltitudeScale=%.1f\nSeaLevel=%.3f\nIslandFalloff=%.3f\nHumidity=%.3f\nBiomeGridResolution=%d\nWFC=%s (%d attempts)\n\n"),
 		ActiveParams.AltitudeScale, ActiveParams.SeaLevel, ActiveParams.IslandFalloff, ActiveParams.Humidity,
-		G, bWFCSucceeded ? TEXT("resolu") : TEXT("repli"), WFCAttemptsUsed);
-	Txt += TEXT("Index des biomes : 0 Ocean, 1 Recif, 2 Plage, 3 Desert, 4 Prairie, 5 Foret, 6 Marais, 7 Montagne, 8 Neige\n");
-	Txt += FString::Printf(TEXT("Import Landscape : Scale X/Y = %.1f, Scale Z = %.2f (heightmap_16bit.png)\n"),
+		G, bWFCSucceeded ? TEXT("solved") : TEXT("fallback"), WFCAttemptsUsed);
+	Txt += TEXT("Biome index: 0 Ocean, 1 Reef, 2 Beach, 3 Desert, 4 Grassland, 5 Forest, 6 Swamp, 7 Mountain, 8 Snow\n");
+	Txt += FString::Printf(TEXT("Landscape import: Scale X/Y = %.1f, Scale Z = %.2f (heightmap_16bit.png)\n"),
 		ActiveParams.CellSize, ActiveParams.AltitudeScale / 512.f);
 	FFileHelper::SaveStringToFile(Txt, *(Dir / TEXT("params.txt")));
 }

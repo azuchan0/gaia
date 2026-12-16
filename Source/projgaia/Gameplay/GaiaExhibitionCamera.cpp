@@ -1,4 +1,3 @@
-// Projet GAIA - Gameplay : implementation de la camera du mode automatique.
 #include "Gameplay/GaiaExhibitionCamera.h"
 
 #include "Camera/CameraComponent.h"
@@ -41,7 +40,6 @@ void AGaiaExhibitionCamera::PickCreature()
 	const UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
 	if (!Eco) { return; }
 
-	// Scenes "interessantes" : chasse et fuite ; sinon les individus des generations les plus recentes.
 	TArray<AGaiaCreature*> Candidates, Action;
 	int32 MaxGeneration = 0;
 	for (const TWeakObjectPtr<AGaiaCreature>& Ptr : Eco->GetCreatures())
@@ -67,7 +65,6 @@ void AGaiaExhibitionCamera::Tick(float DeltaSeconds)
 	const AGaiaWorldGenerator* Gen = Eco ? Eco->GetWorldGenerator() : nullptr;
 	if (!Gen) { return; }
 
-	// Le rythme des plans suit le temps reel : accelerer la simulation ne fait pas defiler les plans plus vite.
 	const float RealDelta = FApp::GetDeltaTime();
 	PhaseTime += RealDelta;
 	const bool bFollowedLost = bFollowing && (!Followed.IsValid() || Followed->IsDead());

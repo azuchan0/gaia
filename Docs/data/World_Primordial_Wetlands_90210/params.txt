@@ -1,0 +1,18 @@
+Preset=Primordial Wetlands
+Seed=90210
+Resolution=128
+CellSize=400.0
+NoiseScale=2.800
+Roughness=0.420
+Octaves=6
+Lacunarity=2.000
+DomainWarp=0.800
+AltitudeScale=2800.0
+SeaLevel=0.360
+IslandFalloff=0.500
+Humidity=0.920
+BiomeGridResolution=48
+WFC=solved (1 attempts)
+
+Biome index: 0 Ocean, 1 Reef, 2 Beach, 3 Desert, 4 Grassland, 5 Forest, 6 Swamp, 7 Mountain, 8 Snow
+Landscape import: Scale X/Y = 400.0, Scale Z = 5.47 (heightmap_16bit.png)

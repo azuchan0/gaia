@@ -1,4 +1,3 @@
-// Projet GAIA - Gameplay : implementation du HUD.
 #include "Gameplay/GaiaHUD.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -48,11 +47,11 @@ namespace
 	{
 		switch (Objective)
 		{
-		case EGaiaObjective::MoveTo: return TEXT("Aller ici");
-		case EGaiaObjective::Attack: return TEXT("Attaquer");
-		case EGaiaObjective::Eat: return TEXT("Manger");
-		case EGaiaObjective::Follow: return TEXT("Suivre");
-		case EGaiaObjective::Flee: return TEXT("Fuir");
+		case EGaiaObjective::MoveTo: return TEXT("Move here");
+		case EGaiaObjective::Attack: return TEXT("Attack");
+		case EGaiaObjective::Eat: return TEXT("Eat");
+		case EGaiaObjective::Follow: return TEXT("Follow");
+		case EGaiaObjective::Flee: return TEXT("Flee");
 		default: return TEXT("");
 		}
 	}
@@ -72,7 +71,7 @@ namespace
 	{
 		if (const AGaiaCreature* C = Cast<AGaiaCreature>(Actor))
 		{
-			return FString::Printf(TEXT("%s Nv%d"), *C->SpeciesId.ToString(), C->Level);
+			return FString::Printf(TEXT("%s Lv%d"), *C->SpeciesId.ToString(), C->Level);
 		}
 		if (const AGaiaPlant* P = Cast<AGaiaPlant>(Actor))
 		{
@@ -88,10 +87,6 @@ namespace
 		return FMath::Abs(Pct) < 0.5f ? FString(TEXT("=")) : FString::Printf(TEXT("%+.0f%%"), Pct);
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Image
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaHUD::DrawHUD()
 {
@@ -145,7 +140,7 @@ void AGaiaHUD::DrawHUD()
 		}
 		else
 		{
-			const FString Msg = TEXT("Votre lignee s'est eteinte... une nouvelle creature emerge.");
+			const FString Msg = TEXT("Your lineage died out... a new creature emerges.");
 			float TW, TH;
 			GetTextSize(Msg, TW, TH, LargeFont());
 			DrawText(Msg, DangerColor, (W - TW) * 0.5f, H * 0.4f, LargeFont());
@@ -177,10 +172,6 @@ bool AGaiaHUD::HitTestButton(const FVector2D& ScreenPosition, FName& OutId) cons
 	}
 	return false;
 }
-
-// ------------------------------------------------------------------------------------------------
-// Outils
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaHUD::DrawPanel(float X, float Y, float W, float H, const FLinearColor& Accent)
 {
@@ -229,7 +220,7 @@ bool AGaiaHUD::ProjectToScreen(const FVector& World, FVector2D& OutScreen) const
 	const FVector CamDir = PC->PlayerCameraManager->GetCameraRotation().Vector();
 	if (FVector::DotProduct(World - CamLoc, CamDir) <= 10.f)
 	{
-		return false; // derriere la camera
+		return false;
 	}
 	const FVector S = Project(World, false);
 	OutScreen = FVector2D(S.X, S.Y);
@@ -251,7 +242,7 @@ bool AGaiaHUD::GetScreenBounds(const AActor* Actor, FBox2D& OutBox) const
 	else
 	{
 		Actor->GetActorBounds(true, Origin, Extent);
-		Extent = Extent.ComponentMin(FVector(250.f)); // bornes trop larges (anneau, composants detaches)
+		Extent = Extent.ComponentMin(FVector(250.f));
 	}
 	OutBox = FBox2D(ForceInit);
 	for (int32 i = 0; i < 8; ++i)
@@ -264,7 +255,6 @@ bool AGaiaHUD::GetScreenBounds(const AActor* Actor, FBox2D& OutBox) const
 		}
 		OutBox += S;
 	}
-	// Taille minimale : une cible lointaine reste visible.
 	const FVector2D Center = OutBox.GetCenter();
 	const FVector2D Half = (OutBox.GetExtent()).ComponentMax(FVector2D(14.f, 14.f));
 	OutBox = FBox2D(Center - Half, Center + Half);
@@ -284,7 +274,7 @@ void AGaiaHUD::DrawBrackets(const FBox2D& Box, const FLinearColor& Color, float 
 void AGaiaHUD::DrawGroundRing(const FVector& Center, float Radius, const FLinearColor& Color)
 {
 	const int32 Segments = 20;
-	FVector2D Prev;
+	FVector2D Prev = FVector2D::ZeroVector;
 	bool bPrev = false;
 	for (int32 i = 0; i <= Segments; ++i)
 	{
@@ -304,10 +294,10 @@ FString AGaiaHUD::AbilityLetters(const AGaiaCreature* Creature)
 	{
 		switch (A)
 		{
-		case EGaiaAbility::Spikes:			Out += TEXT("[Epines]"); break;
-		case EGaiaAbility::Venom:			Out += TEXT("[Venin]"); break;
-		case EGaiaAbility::Swim:			Out += TEXT("[Nage]"); break;
-		case EGaiaAbility::Photosynthesis:	Out += TEXT("[Symbiose]"); break;
+		case EGaiaAbility::Spikes:			Out += TEXT("[Spikes]"); break;
+		case EGaiaAbility::Venom:			Out += TEXT("[Venom]"); break;
+		case EGaiaAbility::Swim:			Out += TEXT("[Swim]"); break;
+		case EGaiaAbility::Photosynthesis:	Out += TEXT("[Symbiosis]"); break;
 		case EGaiaAbility::Camouflage:		Out += TEXT("[Camo]"); break;
 		case EGaiaAbility::Sprint:			Out += TEXT("[Sprint]"); break;
 		default: break;
@@ -320,12 +310,12 @@ FString AGaiaHUD::StateLabel(const AGaiaCreature* Creature)
 {
 	switch (Creature->BehaviorState)
 	{
-	case EGaiaBehaviorState::Hunt:		return TEXT("! chasse");
-	case EGaiaBehaviorState::Flee:		return TEXT("~ fuite");
-	case EGaiaBehaviorState::Eat:		return TEXT("mange");
-	case EGaiaBehaviorState::SeekFood:	return TEXT("cherche a manger");
-	case EGaiaBehaviorState::Wander:	return TEXT("troupeau");
-	default:							return TEXT("repos");
+	case EGaiaBehaviorState::Hunt:		return TEXT("! hunting");
+	case EGaiaBehaviorState::Flee:		return TEXT("~ fleeing");
+	case EGaiaBehaviorState::Eat:		return TEXT("eating");
+	case EGaiaBehaviorState::SeekFood:	return TEXT("looking for food");
+	case EGaiaBehaviorState::Wander:	return TEXT("herding");
+	default:							return TEXT("idle");
 	}
 }
 
@@ -340,7 +330,7 @@ FLinearColor AGaiaHUD::SpeciesColor(FName SpeciesId)
 	if (SpeciesId == TEXT("Paturon")) { return FLinearColor(0.3f, 1.f, 0.35f); }
 	if (SpeciesId == TEXT("Croc")) { return FLinearColor(1.f, 0.25f, 0.2f); }
 	if (SpeciesId == TEXT("Colosse")) { return FLinearColor(1.f, 0.6f, 0.1f); }
-	if (SpeciesId == TEXT("Joueur")) { return PlayerColor; }
+	if (SpeciesId == TEXT("Player")) { return PlayerColor; }
 	if (SpeciesId.IsNone()) { return TextColor; }
 	const uint32 Hash = GetTypeHash(SpeciesId);
 	return FLinearColor::MakeFromHSV8(static_cast<uint8>(Hash & 255), 200, 255);
@@ -351,10 +341,6 @@ float AGaiaHUD::ThreatRatio(const AGaiaCreature* Other, const AGaiaPlayerCreatur
 	return Player ? Other->GetPowerRating() / FMath::Max(Player->GetPowerRating(), 0.01f) : 1.f;
 }
 
-// ------------------------------------------------------------------------------------------------
-// Bandeau du haut
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaHUD::DrawTopBar(const AGaiaPlayerController* PC)
 {
 	const float W = Canvas->ClipX, BarH = 40.f;
@@ -363,39 +349,37 @@ void AGaiaHUD::DrawTopBar(const AGaiaPlayerController* PC)
 	DrawText(TEXT("GAIA"), TitleColor, 16.f, 8.f, MediumFont());
 
 	const bool bAuto = PC->IsInExhibitionMode();
-	DrawButton(TEXT("Mode.Play"), TEXT("JOUER"), 80.f, 6.f, 90.f, 28.f, !bAuto, PlayerColor);
+	DrawButton(TEXT("Mode.Play"), TEXT("PLAY"), 80.f, 6.f, 90.f, 28.f, !bAuto, PlayerColor);
 	DrawButton(TEXT("Mode.Auto"), TEXT("AUTO  (Tab)"), 176.f, 6.f, 110.f, 28.f, bAuto, WarnColor);
 
-	// Statut central : objectif en cours (Jouer) ou plan de la camera (Auto).
 	FString Status;
 	FLinearColor StatusColor = TextColor;
 	if (bAuto)
 	{
 		const AGaiaExhibitionCamera* Cam = PC->GetExhibitionCamera();
 		const AGaiaCreature* Filmed = Cam ? Cam->GetFollowedCreature() : nullptr;
-		Status = Filmed ? FString::Printf(TEXT("Camera : %s %s"), Cam->IsFocusLocked() ? TEXT("vous suivez") : TEXT("le realisateur suit"), *ActorTitle(Filmed))
-			: FString(TEXT("Camera : vue d'ensemble   -   cliquez une creature pour la suivre"));
+		Status = Filmed ? FString::Printf(TEXT("Camera: %s %s"), Cam->IsFocusLocked() ? TEXT("you follow") : TEXT("director follows"), *ActorTitle(Filmed))
+			: FString(TEXT("Camera: overview   -   click a creature to follow it"));
 		StatusColor = Filmed ? SpeciesColor(Filmed->SpeciesId) : DimColor;
 	}
 	else if (PC->GetObjective() != EGaiaObjective::None)
 	{
 		const AActor* Target = PC->GetObjectiveTarget();
-		Status = TEXT("Objectif : ") + ObjectiveVerb(PC->GetObjective()) + (Target ? TEXT("  ") + ActorTitle(Target) : FString());
+		Status = TEXT("Objective: ") + ObjectiveVerb(PC->GetObjective()) + (Target ? TEXT("  ") + ActorTitle(Target) : FString());
 		StatusColor = ObjectiveColor(PC->GetObjective());
 	}
 	else
 	{
-		Status = TEXT("Cliquez le sol pour vous deplacer, une creature ou une plante pour choisir un objectif");
+		Status = TEXT("Click the ground to move, or a creature or plant to choose an objective");
 		StatusColor = DimColor;
 	}
 	float TW, TH;
 	GetTextSize(Status, TW, TH, SmallFont());
 	DrawText(Status, StatusColor, FMath::Max(300.f, (W - TW) * 0.5f), (BarH - TH) * 0.5f, SmallFont());
 
-	// Vitesse de simulation, temps, aide.
 	float X = W - 20.f;
 	X -= 70.f;
-	DrawButton(TEXT("Help"), PC->IsHelpVisible() ? TEXT("Aide (H)") : TEXT("Aide (H)"), X, 6.f, 70.f, 28.f, PC->IsHelpVisible(), AccentColor);
+	DrawButton(TEXT("Help"), PC->IsHelpVisible() ? TEXT("Help (H)") : TEXT("Help (H)"), X, 6.f, 70.f, 28.f, PC->IsHelpVisible(), AccentColor);
 	X -= 90.f;
 	DrawText(TEXT("t = ") + FormatTime(GetWorld()->GetTimeSeconds()), TextColor, X, 12.f, SmallFont());
 	const TArray<float>& Speeds = PC->TimeSpeeds;
@@ -406,12 +390,8 @@ void AGaiaHUD::DrawTopBar(const AGaiaPlayerController* PC)
 			PC->GetTimeSpeedIndex() == i, WarnColor);
 	}
 	X -= 64.f;
-	DrawText(TEXT("Vitesse"), DimColor, X, 12.f, SmallFont());
+	DrawText(TEXT("Speed"), DimColor, X, 12.f, SmallFont());
 }
-
-// ------------------------------------------------------------------------------------------------
-// Monde : etiquettes, selection, objectif
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaHUD::DrawCreatureLabels(const AGaiaPlayerCreature* Player, bool bAuto)
 {
@@ -440,10 +420,9 @@ void AGaiaHUD::DrawCreatureLabels(const AGaiaPlayerCreature* Player, bool bAuto)
 			continue;
 		}
 
-		// Couleur du nom : danger relatif au joueur (rouge = fuyez, jaune = equilibre, blanc = proie).
 		const float Ratio = (Player && C != Player) ? ThreatRatio(C, Player) : 1.f;
 		FLinearColor NameColor = C == Player ? PlayerColor : TextColor;
-		FString Prefix = C == Player ? TEXT("VOUS ") : TEXT("");
+		FString Prefix = C == Player ? TEXT("YOU ") : TEXT("");
 		if (Player && C != Player && !bAuto)
 		{
 			if (Ratio > 1.5f) { NameColor = DangerColor; Prefix = TEXT("DANGER "); }
@@ -452,7 +431,7 @@ void AGaiaHUD::DrawCreatureLabels(const AGaiaPlayerCreature* Player, bool bAuto)
 
 		const float W = 70.f;
 		DrawBar(S.X - W * 0.5f, S.Y, W, 7.f, C->GetHealthRatio(), SpeciesColor(C->SpeciesId), TEXT(""));
-		const FString Name = FString::Printf(TEXT("%sNv%d %s  G%d"), *Prefix, C->Level, *C->SpeciesId.ToString(), C->Genome.Generation);
+		const FString Name = FString::Printf(TEXT("%sLv%d %s  G%d"), *Prefix, C->Level, *C->SpeciesId.ToString(), C->Genome.Generation);
 		float TW, TH;
 		GetTextSize(Name, TW, TH, SmallFont());
 		DrawText(Name, NameColor, S.X - TW * 0.5f, S.Y - TH - 2.f, SmallFont());
@@ -468,7 +447,6 @@ void AGaiaHUD::DrawWorldMarkers(const AGaiaPlayerController* PC, const AGaiaPlay
 {
 	const float Pulse = 0.6f + 0.4f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 5.f);
 
-	// Cible survolee : crochets fins.
 	AActor* Hovered = PC->GetHoveredActor();
 	AActor* Selected = PC->GetSelectedActor();
 	FBox2D Box;
@@ -477,7 +455,6 @@ void AGaiaHUD::DrawWorldMarkers(const AGaiaPlayerController* PC, const AGaiaPlay
 		DrawBrackets(Box, FLinearColor(1.f, 1.f, 1.f, 0.85f), 1.5f);
 	}
 
-	// Cible selectionnee : crochets epais, couleur selon la relation.
 	if (Selected && GetScreenBounds(Selected, Box))
 	{
 		FLinearColor C = PlantColor;
@@ -491,7 +468,6 @@ void AGaiaHUD::DrawWorldMarkers(const AGaiaPlayerController* PC, const AGaiaPlay
 		DrawBrackets(Box, C, 3.f);
 	}
 
-	// Objectif en cours : trait de la creature vers la cible + anneau a destination.
 	if (!PC->IsInExhibitionMode() && Player && !Player->IsDead() && PC->GetObjective() != EGaiaObjective::None)
 	{
 		const EGaiaObjective Obj = PC->GetObjective();
@@ -502,7 +478,6 @@ void AGaiaHUD::DrawWorldMarkers(const AGaiaPlayerController* PC, const AGaiaPlay
 		FVector2D A, B;
 		if (Obj != EGaiaObjective::Flee && ProjectToScreen(Player->GetActorLocation(), A) && ProjectToScreen(Goal, B))
 		{
-			// Trait pointille.
 			const FVector2D D = B - A;
 			const float Len = D.Size();
 			const int32 Dashes = FMath::Clamp(FMath::FloorToInt(Len / 14.f), 1, 80);
@@ -538,20 +513,20 @@ void AGaiaHUD::DrawCursorTooltip(const AGaiaPlayerController* PC, const AGaiaPla
 		Detail = FString::Printf(TEXT("%s - G%d - %s"), *DietName(C->Diet), C->Genome.Generation, *StateLabel(C));
 		if (bAuto)
 		{
-			Hint = TEXT("Clic : suivre avec la camera");
+			Hint = TEXT("Click: follow with the camera");
 		}
 		else
 		{
-			Detail += Ratio > 1.5f ? TEXT("   DANGER : fuyez !") : (Ratio > 0.9f ? TEXT("   combat serre") : TEXT("   proie facile"));
-			Hint = TEXT("Clic : choisir un objectif    Clic droit : attaquer");
+			Detail += Ratio > 1.5f ? TEXT("   DANGER: run!") : (Ratio > 0.9f ? TEXT("   even fight") : TEXT("   easy prey"));
+			Hint = TEXT("Click: choose an objective    Right-click: attack");
 		}
 	}
 	else if (const AGaiaPlant* P = Cast<AGaiaPlant>(Hovered))
 	{
 		TitleCol = PlantColor;
 		const bool bEdible = IGaiaEdible::Execute_IsEdible(const_cast<AGaiaPlant*>(P));
-		Detail = FString::Printf(TEXT("Plante L-system - croissance %.0f %%%s"), P->GetGrowth() * 100.f, bEdible ? TEXT("") : TEXT(" (repousse)"));
-		Hint = bAuto ? TEXT("") : TEXT("Clic : choisir un objectif    Clic droit : manger");
+		Detail = FString::Printf(TEXT("L-system plant - growth %.0f %%%s"), P->GetGrowth() * 100.f, bEdible ? TEXT("") : TEXT(" (regrowing)"));
+		Hint = bAuto ? TEXT("") : TEXT("Click: choose an objective    Right-click: eat");
 	}
 
 	float W1, H1, W2, H2, W3, H3;
@@ -572,26 +547,22 @@ void AGaiaHUD::DrawCursorTooltip(const AGaiaPlayerController* PC, const AGaiaPla
 	}
 }
 
-// ------------------------------------------------------------------------------------------------
-// Mode Jouer
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaHUD::DrawPlayerPanel(const AGaiaPlayerCreature* Player, float X, float Y)
 {
 	const float W = 340.f;
 	DrawPanel(X, Y, W, 190.f, FLinearColor(0.f, 0.9f, 1.f, 0.8f));
-	DrawText(FString::Printf(TEXT("VOTRE CREATURE  -  Niveau %d"), Player->Level), PlayerColor, X + 10.f, Y + 8.f, MediumFont());
+	DrawText(FString::Printf(TEXT("YOUR CREATURE  -  Level %d"), Player->Level), PlayerColor, X + 10.f, Y + 8.f, MediumFont());
 
 	DrawBar(X + 10.f, Y + 38.f, W - 20.f, 18.f, Player->GetHealthRatio(), FLinearColor(0.85f, 0.15f, 0.1f),
-		FString::Printf(TEXT("PV %.0f / %.0f"), Player->Health, Player->MaxHealth));
+		FString::Printf(TEXT("HP %.0f / %.0f"), Player->Health, Player->MaxHealth));
 	DrawBar(X + 10.f, Y + 60.f, W - 20.f, 18.f, Player->GetEnergyRatio(), FLinearColor(0.95f, 0.75f, 0.1f),
-		FString::Printf(TEXT("Energie %.0f / %.0f%s"), Player->Energy, Player->MaxEnergy, Player->Energy <= 0.f ? TEXT("  - FAMINE : mangez !") : TEXT("")));
+		FString::Printf(TEXT("Energy %.0f / %.0f%s"), Player->Energy, Player->MaxEnergy, Player->Energy <= 0.f ? TEXT("  - STARVING: eat!") : TEXT("")));
 	DrawBar(X + 10.f, Y + 82.f, W - 20.f, 18.f, Player->XP / FMath::Max(1.f, Player->XPToNextLevel), FLinearColor(0.3f, 0.6f, 1.f),
-		FString::Printf(TEXT("XP %.0f / %.0f  (manger et chasser font evoluer)"), Player->XP, Player->XPToNextLevel));
+		FString::Printf(TEXT("XP %.0f / %.0f  (eating and hunting make you evolve)"), Player->XP, Player->XPToNextLevel));
 
-	DrawText(FString::Printf(TEXT("Degats %.0f   Armure %.0f%%   Vitesse %.0f   Regen %.1f/s"),
+	DrawText(FString::Printf(TEXT("Damage %.0f   Armor %.0f%%   Speed %.0f   Regen %.1f/s"),
 		Player->Damage, Player->Armor * 100.f, Player->MoveSpeed, Player->Regen), TextColor, X + 10.f, Y + 106.f, SmallFont());
-	DrawText(FString::Printf(TEXT("Puissance %.1f   Proies %d   Nourriture %.0f"), Player->GetPowerRating(), Player->Kills, Player->FoodEaten),
+	DrawText(FString::Printf(TEXT("Power %.1f   Kills %d   Food %.0f"), Player->GetPowerRating(), Player->Kills, Player->FoodEaten),
 		TextColor, X + 10.f, Y + 124.f, SmallFont());
 
 	FString MutationList;
@@ -599,7 +570,7 @@ void AGaiaHUD::DrawPlayerPanel(const AGaiaPlayerCreature* Player, float X, float
 	{
 		MutationList += M.DisplayName.ToString() + TEXT("  ");
 	}
-	DrawText(MutationList.IsEmpty() ? TEXT("Mutations : aucune") : TEXT("Mutations : ") + MutationList, DimColor, X + 10.f, Y + 146.f, SmallFont());
+	DrawText(MutationList.IsEmpty() ? TEXT("Mutations: none") : TEXT("Mutations: ") + MutationList, DimColor, X + 10.f, Y + 146.f, SmallFont());
 	DrawText(AbilityLetters(Player), FLinearColor(1.f, 0.8f, 0.3f), X + 10.f, Y + 164.f, SmallFont());
 }
 
@@ -615,7 +586,7 @@ void AGaiaHUD::DrawMutationChoices(const AGaiaPlayerCreature* Player)
 	const float X0 = (Canvas->ClipX - TotalW) * 0.5f;
 	const float Y0 = Canvas->ClipY - CardH - 40.f;
 
-	const FString Title = FString::Printf(TEXT("EVOLUTION !  Cliquez une mutation (ou touches 1 - %d)"), N);
+	const FString Title = FString::Printf(TEXT("EVOLUTION!  Click a mutation (or keys 1 - %d)"), N);
 	float TW, TH;
 	GetTextSize(Title, TW, TH, MediumFont());
 	DrawText(Title, WarnColor, (Canvas->ClipX - TW) * 0.5f, Y0 - 30.f, MediumFont());
@@ -630,11 +601,10 @@ void AGaiaHUD::DrawMutationChoices(const AGaiaPlayerCreature* Player)
 		if (bHover) { DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.08f), X, Y0, CardW, CardH); }
 		DrawRect(M.Color, X, Y0 + CardH - 6.f, CardW, 6.f);
 		DrawText(FString::Printf(TEXT("[%d] %s"), i + 1, *M.DisplayName.ToString()), bHover ? FLinearColor::White : TitleColor, X + 10.f, Y0 + 10.f, MediumFont());
-		static const TCHAR* StyleNames[] = { TEXT("Offensive"), TEXT("Defensive"), TEXT("Mobilite"), TEXT("Symbiose") };
-		static const TCHAR* SlotNames[] = { TEXT("Tete"), TEXT("Dos"), TEXT("Queue"), TEXT("Pattes"), TEXT("Corps") };
+		static const TCHAR* StyleNames[] = { TEXT("Offensive"), TEXT("Defensive"), TEXT("Mobility"), TEXT("Symbiosis") };
+		static const TCHAR* SlotNames[] = { TEXT("Head"), TEXT("Back"), TEXT("Tail"), TEXT("Legs"), TEXT("Body") };
 		DrawText(FString::Printf(TEXT("%s  -  %s"), StyleNames[static_cast<int32>(M.Style)], SlotNames[static_cast<int32>(M.Slot)]),
 			DimColor, X + 10.f, Y0 + 40.f, SmallFont());
-		// Description coupee a la largeur de la carte.
 		TArray<FString> Words;
 		M.Description.ToString().ParseIntoArrayWS(Words);
 		FString Line;
@@ -675,12 +645,11 @@ float AGaiaHUD::DrawTargetCard(const AGaiaPlayerController* PC, const AGaiaPlaye
 		{
 			return 0.f;
 		}
-		// Mode auto sans creature filmee : rappel des commandes de camera.
 		DrawPanel(X, Y, W, 86.f, WarnColor);
 		DrawText(TEXT("CAMERA"), WarnColor, X + 10.f, Y + 8.f, MediumFont());
-		DrawText(TEXT("Vue d'ensemble. Cliquez une creature pour la suivre, molette = zoom."), DimColor, X + 10.f, Y + 32.f, SmallFont());
-		DrawButton(TEXT("Cam.Next"), TEXT("Plan suivant"), X + 10.f, Y + 52.f, 130.f, 26.f, false, WarnColor);
-		DrawButton(TEXT("Cam.Player"), TEXT("Suivre ma creature"), X + 150.f, Y + 52.f, 160.f, 26.f, false, PlayerColor);
+		DrawText(TEXT("Overview. Click a creature to follow it, mouse wheel = zoom."), DimColor, X + 10.f, Y + 32.f, SmallFont());
+		DrawButton(TEXT("Cam.Next"), TEXT("Next shot"), X + 10.f, Y + 52.f, 130.f, 26.f, false, WarnColor);
+		DrawButton(TEXT("Cam.Player"), TEXT("Follow my creature"), X + 150.f, Y + 52.f, 160.f, 26.f, false, PlayerColor);
 		return 86.f;
 	}
 
@@ -692,38 +661,37 @@ float AGaiaHUD::DrawTargetCard(const AGaiaPlayerController* PC, const AGaiaPlaye
 	if (C)
 	{
 		const bool bIsPlayer = C == Player;
-		DrawText((bIsPlayer ? TEXT("VOTRE CREATURE  ") : TEXT("")) + ActorTitle(C), Accent, X + 10.f, LY, MediumFont());
+		DrawText((bIsPlayer ? TEXT("YOUR CREATURE  ") : TEXT("")) + ActorTitle(C), Accent, X + 10.f, LY, MediumFont());
 		LY += 26.f;
 		DrawText(FString::Printf(TEXT("%s  -  generation %d  -  %s"), *DietName(C->Diet), C->Genome.Generation, *StateLabel(C)), TextColor, X + 10.f, LY, SmallFont());
 		LY += 20.f;
-		DrawBar(X + 10.f, LY, W - 20.f, 16.f, C->GetHealthRatio(), FLinearColor(0.85f, 0.15f, 0.1f), FString::Printf(TEXT("PV %.0f / %.0f"), C->Health, C->MaxHealth));
+		DrawBar(X + 10.f, LY, W - 20.f, 16.f, C->GetHealthRatio(), FLinearColor(0.85f, 0.15f, 0.1f), FString::Printf(TEXT("HP %.0f / %.0f"), C->Health, C->MaxHealth));
 		LY += 19.f;
-		DrawBar(X + 10.f, LY, W - 20.f, 16.f, C->GetEnergyRatio(), FLinearColor(0.95f, 0.75f, 0.1f), FString::Printf(TEXT("Energie %.0f / %.0f"), C->Energy, C->MaxEnergy));
+		DrawBar(X + 10.f, LY, W - 20.f, 16.f, C->GetEnergyRatio(), FLinearColor(0.95f, 0.75f, 0.1f), FString::Printf(TEXT("Energy %.0f / %.0f"), C->Energy, C->MaxEnergy));
 		LY += 22.f;
 
-		// Lecture du rapport de force : c'est l'information qui guide le choix d'objectif.
 		if (!bAuto && Player && !bIsPlayer)
 		{
 			const float Ratio = ThreatRatio(C, Player);
-			const FString Verdict = Ratio > 1.5f ? FString::Printf(TEXT("Force x%.1f de la votre : DANGER, mieux vaut fuir"), Ratio)
-				: Ratio > 0.9f ? FString::Printf(TEXT("Force x%.1f de la votre : combat serre"), Ratio)
-				: FString::Printf(TEXT("Force x%.1f de la votre : proie a votre portee"), Ratio);
+			const FString Verdict = Ratio > 1.5f ? FString::Printf(TEXT("Strength x%.1f yours: DANGER, better flee"), Ratio)
+				: Ratio > 0.9f ? FString::Printf(TEXT("Strength x%.1f yours: even fight"), Ratio)
+				: FString::Printf(TEXT("Strength x%.1f yours: prey within reach"), Ratio);
 			DrawText(Verdict, Ratio > 1.5f ? DangerColor : (Ratio > 0.9f ? WarnColor : SafeColor), X + 10.f, LY, SmallFont());
 			LY += 18.f;
 		}
 		const FGaiaGenome& G = C->Genome;
-		DrawText(FString::Printf(TEXT("Genes : taille %.2f   vitesse %.2f   perception %.2f"), G.Size, G.Speed, G.Perception), DimColor, X + 10.f, LY, SmallFont());
+		DrawText(FString::Printf(TEXT("Genes: size %.2f   speed %.2f   perception %.2f"), G.Size, G.Speed, G.Perception), DimColor, X + 10.f, LY, SmallFont());
 		LY += 16.f;
-		DrawText(FString::Printf(TEXT("            agressivite %.2f   sociabilite %.2f"), G.Aggression, G.Sociability), DimColor, X + 10.f, LY, SmallFont());
+		DrawText(FString::Printf(TEXT("          aggression %.2f   sociability %.2f"), G.Aggression, G.Sociability), DimColor, X + 10.f, LY, SmallFont());
 		LY += 18.f;
 		FString MutationList;
 		for (const FGaiaMutation& M : C->Mutations) { MutationList += M.DisplayName.ToString() + TEXT("  "); }
-		DrawText(FString::Printf(TEXT("Mutations : %s %s"), MutationList.IsEmpty() ? TEXT("aucune") : *MutationList, *AbilityLetters(C)),
+		DrawText(FString::Printf(TEXT("Mutations: %s %s"), MutationList.IsEmpty() ? TEXT("none") : *MutationList, *AbilityLetters(C)),
 			DimColor, X + 10.f, LY, SmallFont());
 		LY += 18.f;
 		if (bAuto)
 		{
-			DrawText(FString::Printf(TEXT("Age %s   proies %d   descendants %d   fitness %.0f"), *FormatTime(C->TimeAlive), C->Kills, C->Offspring, C->GetFitness()),
+			DrawText(FString::Printf(TEXT("Age %s   kills %d   offspring %d   fitness %.0f"), *FormatTime(C->TimeAlive), C->Kills, C->Offspring, C->GetFitness()),
 				DimColor, X + 10.f, LY, SmallFont());
 			LY += 18.f;
 		}
@@ -733,14 +701,13 @@ float AGaiaHUD::DrawTargetCard(const AGaiaPlayerController* PC, const AGaiaPlaye
 		const bool bEdible = IGaiaEdible::Execute_IsEdible(const_cast<AGaiaPlant*>(P));
 		DrawText(ActorTitle(P), PlantColor, X + 10.f, LY, MediumFont());
 		LY += 26.f;
-		DrawText(TEXT("Plante generee par L-system, nourrie par la biomasse de l'automate"), DimColor, X + 10.f, LY, SmallFont());
+		DrawText(TEXT("Plant grown by an L-system, fed by the automaton biomass"), DimColor, X + 10.f, LY, SmallFont());
 		LY += 20.f;
 		DrawBar(X + 10.f, LY, W - 20.f, 16.f, P->GetGrowth(), PlantColor,
-			FString::Printf(TEXT("Croissance %.0f %%%s"), P->GetGrowth() * 100.f, bEdible ? TEXT("") : TEXT(" - broutee, elle repousse")));
+			FString::Printf(TEXT("Growth %.0f %%%s"), P->GetGrowth() * 100.f, bEdible ? TEXT("") : TEXT(" - grazed, regrowing")));
 		LY += 26.f;
 	}
 
-	// ---- Selecteur d'objectif
 	const float BY = Y + H - 34.f;
 	const float BH = 26.f;
 	if (bAuto)
@@ -749,44 +716,44 @@ float AGaiaHUD::DrawTargetCard(const AGaiaPlayerController* PC, const AGaiaPlaye
 		{
 			const AGaiaExhibitionCamera* Cam = PC->GetExhibitionCamera();
 			const bool bWatching = Cam && Cam->IsFocusLocked() && Cam->GetFollowedCreature() == C;
-			DrawButton(TEXT("Obj.Watch"), bWatching ? TEXT("Camera : suivie") : TEXT("Suivre avec la camera"), X + 10.f, BY, 170.f, BH, bWatching, WarnColor);
-			DrawButton(TEXT("Cam.Next"), TEXT("Plan suivant"), X + 190.f, BY, 110.f, BH, false, WarnColor);
-			DrawButton(TEXT("Cam.Player"), TEXT("Ma creature"), X + 310.f, BY, 110.f, BH, false, PlayerColor);
+			DrawButton(TEXT("Obj.Watch"), bWatching ? TEXT("Camera: following") : TEXT("Follow with camera"), X + 10.f, BY, 170.f, BH, bWatching, WarnColor);
+			DrawButton(TEXT("Cam.Next"), TEXT("Next shot"), X + 190.f, BY, 110.f, BH, false, WarnColor);
+			DrawButton(TEXT("Cam.Player"), TEXT("My creature"), X + 310.f, BY, 110.f, BH, false, PlayerColor);
 		}
 		return H;
 	}
 
-	DrawText(TEXT("OBJECTIF :"), WarnColor, X + 10.f, BY - 18.f, SmallFont());
+	DrawText(TEXT("OBJECTIVE:"), WarnColor, X + 10.f, BY - 18.f, SmallFont());
 	const EGaiaObjective Current = PC->GetObjectiveTarget() == Target ? PC->GetObjective() : EGaiaObjective::None;
 	const float BW = 76.f, Gap = 6.f;
 	float BX = X + 10.f;
 	if (C && C != Player)
 	{
 		const float Ratio = ThreatRatio(C, Player);
-		DrawButton(TEXT("Obj.Attack"), Ratio > 1.5f ? TEXT("Attaquer !") : TEXT("Attaquer"), BX, BY, BW, BH, Current == EGaiaObjective::Attack, DangerColor); BX += BW + Gap;
-		DrawButton(TEXT("Obj.Follow"), TEXT("Suivre"), BX, BY, BW, BH, Current == EGaiaObjective::Follow, PlayerColor); BX += BW + Gap;
-		DrawButton(TEXT("Obj.Flee"), TEXT("Fuir"), BX, BY, BW, BH, Current == EGaiaObjective::Flee, WarnColor); BX += BW + Gap;
+		DrawButton(TEXT("Obj.Attack"), Ratio > 1.5f ? TEXT("Attack!") : TEXT("Attack"), BX, BY, BW, BH, Current == EGaiaObjective::Attack, DangerColor); BX += BW + Gap;
+		DrawButton(TEXT("Obj.Follow"), TEXT("Follow"), BX, BY, BW, BH, Current == EGaiaObjective::Follow, PlayerColor); BX += BW + Gap;
+		DrawButton(TEXT("Obj.Flee"), TEXT("Flee"), BX, BY, BW, BH, Current == EGaiaObjective::Flee, WarnColor); BX += BW + Gap;
 	}
 	else if (P)
 	{
-		DrawButton(TEXT("Obj.Eat"), TEXT("Manger"), BX, BY, BW, BH, Current == EGaiaObjective::Eat, PlantColor); BX += BW + Gap;
-		DrawButton(TEXT("Obj.Go"), TEXT("Y aller"), BX, BY, BW, BH, false, PlayerColor); BX += BW + Gap;
+		DrawButton(TEXT("Obj.Eat"), TEXT("Eat"), BX, BY, BW, BH, Current == EGaiaObjective::Eat, PlantColor); BX += BW + Gap;
+		DrawButton(TEXT("Obj.Go"), TEXT("Go there"), BX, BY, BW, BH, false, PlayerColor); BX += BW + Gap;
 		BX += BW + Gap;
 	}
-	DrawButton(TEXT("Obj.Close"), TEXT("Fermer"), X + W - BW - 10.f, BY, BW, BH, false, DimColor);
+	DrawButton(TEXT("Obj.Close"), TEXT("Close"), X + W - BW - 10.f, BY, BW, BH, false, DimColor);
 	return H;
 }
 
 void AGaiaHUD::DrawHelp()
 {
 	const TCHAR* Lines[] = {
-		TEXT("Clic gauche sol : se deplacer (maintenu = suivre le curseur)"),
-		TEXT("Clic gauche creature / plante : la selectionner et choisir un objectif"),
-		TEXT("Clic droit : action rapide (attaquer, manger, aller)      Echap : deselectionner      S : stop"),
-		TEXT("Molette : zoom      1 / 2 / 3 ou clic : choisir une mutation"),
-		TEXT("Tab : mode AUTO (l'IA joue, la camera filme l'evolution)      + / - : vitesse"),
-		TEXT("G : monde suivant      P : exporter les cartes      H : masquer l'aide"),
-		TEXT("Anneau : vert herbivore, rouge carnivore, orange omnivore, cyan = vous.  Nom ROUGE = fuyez !")
+		TEXT("Left-click ground: move (hold = follow the cursor)"),
+		TEXT("Left-click creature / plant: select it and choose an objective"),
+		TEXT("Right-click: quick action (attack, eat, move)      Esc: deselect      S: stop"),
+		TEXT("Mouse wheel: zoom      1 / 2 / 3 or click: choose a mutation"),
+		TEXT("Tab: AUTO mode (the AI plays, the camera films evolution)      + / -: speed"),
+		TEXT("G: next world      P: export maps      H: hide help"),
+		TEXT("Ring: green herbivore, red carnivore, orange omnivore, cyan = you.  RED name = run!")
 	};
 	const float W = 560.f, H = 20.f + UE_ARRAY_COUNT(Lines) * 19.f;
 	const float X = 20.f, Y = Canvas->ClipY - H - 20.f;
@@ -798,10 +765,6 @@ void AGaiaHUD::DrawHelp()
 		LY += 19.f;
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Ecosysteme
-// ------------------------------------------------------------------------------------------------
 
 float AGaiaHUD::DrawEcosystemPanel(float X, float Y, float W)
 {
@@ -817,11 +780,11 @@ float AGaiaHUD::DrawEcosystemPanel(float X, float Y, float W)
 	const int32 NumSpecies = Evo ? Evo->Species.Num() : 0;
 	const float H = 64.f + 18.f * (NumSpecies + 2);
 	DrawPanel(X, Y, W, H);
-	DrawText(TEXT("ECOSYSTEME"), TitleColor, X + 10.f, Y + 8.f, MediumFont());
+	DrawText(TEXT("ECOSYSTEM"), TitleColor, X + 10.f, Y + 8.f, MediumFont());
 	float Line = Y + 36.f;
 	if (Gen)
 	{
-		DrawText(TEXT("Monde : ") + Gen->GetDescription(), TextColor, X + 10.f, Line, SmallFont());
+		DrawText(TEXT("World: ") + Gen->GetDescription(), TextColor, X + 10.f, Line, SmallFont());
 		Line += 18.f;
 	}
 	if (Flora)
@@ -835,7 +798,7 @@ float AGaiaHUD::DrawEcosystemPanel(float X, float Y, float W)
 		{
 			const FGaiaSpeciesRuntime* State = Evo->GetRuntime(S.SpeciesId);
 			DrawRect(SpeciesColor(S.SpeciesId), X + 10.f, Line + 4.f, 8.f, 8.f);
-			DrawText(FString::Printf(TEXT("%s : %d vivants  |  generation max %d  |  naissances %d  morts %d"),
+			DrawText(FString::Printf(TEXT("%s: %d alive  |  max generation %d  |  births %d  deaths %d"),
 				*S.SpeciesId.ToString(), Eco->CountAliveCreatures(S.SpeciesId), State ? State->HighestGeneration : 0,
 				State ? State->Births : 0, State ? State->Deaths : 0), SpeciesColor(S.SpeciesId), X + 24.f, Line, SmallFont());
 			Line += 18.f;
@@ -843,7 +806,7 @@ float AGaiaHUD::DrawEcosystemPanel(float X, float Y, float W)
 	}
 	if (const AGaiaGameMode* GM = GetWorld()->GetAuthGameMode<AGaiaGameMode>())
 	{
-		DrawText(FString::Printf(TEXT("Morts du joueur : %d"), GM->GetPlayerDeaths()), DimColor, X + 10.f, Line, SmallFont());
+		DrawText(FString::Printf(TEXT("Player deaths: %d"), GM->GetPlayerDeaths()), DimColor, X + 10.f, Line, SmallFont());
 	}
 	return Y + H;
 }
@@ -858,10 +821,10 @@ void AGaiaHUD::DrawJournal(float X, float Y, float W, int32 MaxLines)
 	const TArray<FGaiaEcoEvent>& Events = Eco->GetEvents();
 	const float H = 34.f + MaxLines * 18.f;
 	DrawPanel(X, Y, W, H);
-	DrawText(TEXT("JOURNAL DE L'EVOLUTION"), TitleColor, X + 10.f, Y + 7.f, SmallFont());
+	DrawText(TEXT("EVOLUTION LOG"), TitleColor, X + 10.f, Y + 7.f, SmallFont());
 	if (Events.Num() == 0)
 	{
-		DrawText(TEXT("Rien de notable pour l'instant..."), DimColor, X + 10.f, Y + 30.f, SmallFont());
+		DrawText(TEXT("Nothing notable yet..."), DimColor, X + 10.f, Y + 30.f, SmallFont());
 		return;
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -897,7 +860,7 @@ void AGaiaHUD::SamplePopulations()
 	{
 		TArray<int32>& History = PopulationHistory.FindOrAdd(S.SpeciesId);
 		History.Add(Eco->CountAliveCreatures(S.SpeciesId));
-		if (History.Num() > 180) { History.RemoveAt(0); } // 6 minutes simulees
+		if (History.Num() > 180) { History.RemoveAt(0); }
 	}
 }
 
@@ -910,7 +873,7 @@ void AGaiaHUD::DrawPopulationGraph(float X, float Y, float W, float H)
 		return;
 	}
 	DrawPanel(X, Y, W, H);
-	DrawText(TEXT("Populations au fil du temps (proies / predateurs)"), TitleColor, X + 10.f, Y + 6.f, SmallFont());
+	DrawText(TEXT("Populations over time (prey / predators)"), TitleColor, X + 10.f, Y + 6.f, SmallFont());
 	const float GX = X + 36.f, GY = Y + 28.f, GW = W - 50.f, GH = H - 58.f;
 	DrawLine(GX, GY + GH, GX + GW, GY + GH, DimColor, 1.f);
 	DrawLine(GX, GY, GX, GY + GH, DimColor, 1.f);
@@ -924,7 +887,7 @@ void AGaiaHUD::DrawPopulationGraph(float X, float Y, float W, float H)
 	DrawText(FString::FromInt(MaxCount), DimColor, X + 8.f, GY - 6.f, SmallFont());
 	DrawText(TEXT("0"), DimColor, X + 22.f, GY + GH - 8.f, SmallFont());
 	DrawText(FString::Printf(TEXT("-%s"), *FormatTime((MaxSamples - 1) * PopulationSampleInterval)), DimColor, GX, GY + GH + 2.f, SmallFont());
-	DrawText(TEXT("maintenant"), DimColor, GX + GW - 64.f, GY + GH + 2.f, SmallFont());
+	DrawText(TEXT("now"), DimColor, GX + GW - 64.f, GY + GH + 2.f, SmallFont());
 
 	float LegendX = X + 110.f;
 	for (const FGaiaSpeciesConfig& S : Evo->Species)
@@ -958,12 +921,11 @@ void AGaiaHUD::DrawFitnessGraph(float X, float Y, float W, float H)
 	}
 
 	DrawPanel(X, Y, W, H);
-	DrawText(TEXT("Fitness moyenne par generation (algorithme genetique)"), TitleColor, X + 10.f, Y + 6.f, SmallFont());
+	DrawText(TEXT("Average fitness per generation (genetic algorithm)"), TitleColor, X + 10.f, Y + 6.f, SmallFont());
 	const float GX = X + 40.f, GY = Y + 30.f, GW = W - 55.f, GH = H - 75.f;
 	DrawLine(GX, GY + GH, GX + GW, GY + GH, DimColor, 1.f);
 	DrawLine(GX, GY, GX, GY + GH, DimColor, 1.f);
 
-	// Echelles communes a toutes les especes.
 	int32 MaxGen = 1;
 	float MaxFit = 1.f;
 	for (const FGaiaSpeciesConfig& S : Evo->Species)
@@ -1003,7 +965,6 @@ void AGaiaHUD::DrawFitnessGraph(float X, float Y, float W, float H)
 			PrevX = PX; PrevY = PY; bHasPrev = true;
 		}
 
-		// Comparaison avant / apres : premiere et derniere generation observees.
 		const FGaiaGenerationStats* First = State->History.FindByPredicate([](const FGaiaGenerationStats& G) { return G.Count > 0; });
 		const FGaiaGenerationStats* Last = nullptr;
 		for (int32 i = State->History.Num() - 1; i >= 0; --i)
@@ -1033,7 +994,7 @@ void AGaiaHUD::DrawTraitsPanel(float X, float Y, float W)
 	}
 	const float H = 40.f + 18.f * Evo->Species.Num();
 	DrawPanel(X, Y, W, H);
-	DrawText(TEXT("EVOLUTION DES TRAITS (moyenne des vivants, ecart depuis le debut)"), TitleColor, X + 10.f, Y + 7.f, SmallFont());
+	DrawText(TEXT("TRAIT EVOLUTION (living average, change since start)"), TitleColor, X + 10.f, Y + 7.f, SmallFont());
 	float LY = Y + 28.f;
 	for (const FGaiaSpeciesConfig& S : Evo->Species)
 	{
@@ -1050,13 +1011,13 @@ void AGaiaHUD::DrawTraitsPanel(float X, float Y, float W)
 		const FLinearColor Color = SpeciesColor(S.SpeciesId);
 		if (Count == 0)
 		{
-			DrawText(FString::Printf(TEXT("%s : eteinte pour l'instant"), *S.SpeciesId.ToString()), Color * 0.7f, X + 10.f, LY, SmallFont());
+			DrawText(FString::Printf(TEXT("%s: extinct for now"), *S.SpeciesId.ToString()), Color * 0.7f, X + 10.f, LY, SmallFont());
 			LY += 18.f;
 			continue;
 		}
 		const FVector4 Avg = Sum * (1.f / static_cast<float>(Count));
 		const FVector4& Base = TraitBaseline.FindOrAdd(S.SpeciesId, Avg);
-		DrawText(FString::Printf(TEXT("%-8s G%-3d taille %.2f (%s)   vitesse %.2f (%s)   agressivite %.2f (%s)   perception %.2f (%s)"),
+		DrawText(FString::Printf(TEXT("%-8s G%-3d size %.2f (%s)   speed %.2f (%s)   aggression %.2f (%s)   perception %.2f (%s)"),
 			*S.SpeciesId.ToString(), MaxGen, Avg.X, *SignedPercent(Avg.X, Base.X), Avg.Y, *SignedPercent(Avg.Y, Base.Y),
 			Avg.Z, *SignedPercent(Avg.Z, Base.Z), Avg.W, *SignedPercent(Avg.W, Base.W)), Color, X + 10.f, LY, SmallFont());
 		LY += 18.f;

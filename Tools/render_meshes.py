@@ -1,12 +1,3 @@
-"""
-Projet GAIA - Planches d'illustration des meshs (dossier artistique), sans moteur 3D.
-
-Lit les .obj de SourceArt (kit de creatures + vegetation L-system), les projette en vue 3/4 et les
-rasterise avec un ombrage plat (algorithme du peintre). Sortie : Docs/img/kit_creatures.png et
-Docs/img/vegetation.png.
-
-Usage : python Tools/render_meshes.py
-"""
 import glob
 import math
 import os
@@ -19,7 +10,6 @@ LIGHT = (0.45, -0.35, 0.82)
 
 
 def load_obj(path):
-    """Retourne sommets (repere Unreal), couleurs et triangles. Convention d'ecriture : (X, -Y, Z)."""
     verts, cols, tris = [], [], []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -43,7 +33,6 @@ def render(path, size, tint=None, yaw=35.0, pitch=22.0, bg=(244, 241, 232), stre
 
     def view(v):
         x, y, z = v
-        # rotation autour de Z puis inclinaison : ecran (u vers la droite, w vers le haut, d profondeur)
         x1, y1 = x * cy - y * sy, x * sy + y * cy
         d = x1 * cp + z * sp
         w = -x1 * sp + z * cp
@@ -90,7 +79,7 @@ def sheet(files, cols, cell, title_font, tint_fn, out_name, label_fn, stretch_fn
         sheet_img.paste(img, (x, y))
         d.text((x + cell / 2, y + cell + 8), label_fn(f), fill=(40, 52, 44), font=title_font, anchor="mt")
     sheet_img.save(os.path.join(OUT, out_name))
-    print("ecrit", out_name)
+    print("wrote", out_name)
 
 
 def main():
@@ -107,7 +96,6 @@ def main():
              "Lichen": (0.6, 0.65, 0.4)}
     kit = sorted(glob.glob(os.path.join(ROOT, "SourceArt", "Creatures", "*.obj")))
     piece = lambda f: os.path.basename(f)[len("SM_Gaia_"):-4]
-    # Proportions dans le rig (echelles de GaiaDefaults.cpp, normalisees) : les pieces plates le redeviennent.
     stretch = {"Body": (1.1, 0.8, 0.7), "Leg": (0.4, 0.4, 1), "Horn": (0.34, 0.34, 1), "Spike": (0.4, 0.4, 1),
                "Mandible": (1, 0.2, 0.2), "Wing": (0.8, 1, 0.06), "Fin": (1, 0.85, 0.08),
                "FinDorsal": (1, 0.1, 0.9), "TailSegment": (0.2, 0.2, 1), "Shell": (0.95, 0.8, 0.35),

@@ -1,4 +1,3 @@
-// Projet GAIA - Gameplay : implementation du GameMode.
 #include "Gameplay/GaiaGameMode.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -39,10 +38,6 @@ AGaiaGameMode::AGaiaGameMode()
 	MutationPool = UGaiaDefaults::MakeDefaultMutations();
 }
 
-// ------------------------------------------------------------------------------------------------
-// Demarrage
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaGameMode::EnsureEnvironment()
 {
 	UWorld* World = GetWorld();
@@ -54,7 +49,6 @@ void AGaiaGameMode::EnsureEnvironment()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// Exposition manuelle : couleurs de biomes lisibles quel que soit le reglage d'auto-exposition du projet.
 	if (!TActorIterator<APostProcessVolume>(World))
 	{
 		if (APostProcessVolume* PPV = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
@@ -69,7 +63,6 @@ void AGaiaGameMode::EnsureEnvironment()
 			S.AutoExposureBias = ExposureBias;
 			S.bOverride_VignetteIntensity = true;
 			S.VignetteIntensity = 0.3f;
-			// Etalonnage leger : couleurs un peu plus franches, ombres moins bouchees.
 			S.bOverride_ColorSaturation = true;
 			S.ColorSaturation = FVector4(1.08f, 1.08f, 1.08f, 1.f);
 			S.bOverride_ColorContrast = true;
@@ -78,7 +71,6 @@ void AGaiaGameMode::EnsureEnvironment()
 			S.AmbientOcclusionIntensity = 0.6f;
 			S.bOverride_BloomIntensity = true;
 			S.BloomIntensity = 0.35f;
-			// Pas de flou de mouvement : les cameras suivent des creatures en mouvement, le sol devenait flou.
 			S.bOverride_MotionBlurAmount = true;
 			S.MotionBlurAmount = 0.f;
 		}
@@ -93,7 +85,7 @@ void AGaiaGameMode::EnsureEnvironment()
 	{
 		Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 		Sun->GetLightComponent()->SetIntensity(9.f);
-		Sun->GetLightComponent()->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f)); // soleil legerement chaud
+		Sun->GetLightComponent()->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
 		if (UDirectionalLightComponent* SunComp = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 		{
 			SunComp->SetAtmosphereSunLight(true);
@@ -121,7 +113,6 @@ void AGaiaGameMode::EnsureEnvironment()
 	{
 		if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 		{
-			// Brume legere et bleutee, seulement au loin : la carte reste nette vue de haut.
 			UExponentialHeightFogComponent* FogComp = Fog->GetComponent();
 			FogComp->SetFogDensity(0.0018f);
 			FogComp->SetFogHeightFalloff(0.35f);
@@ -138,7 +129,6 @@ void AGaiaGameMode::EnsureEcosystem()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	// 1) Monde : on reutilise celui du niveau s'il existe (et on respecte ses reglages).
 	if (!WorldGenerator)
 	{
 		for (TActorIterator<AGaiaWorldGenerator> It(World); It; ++It)
@@ -155,7 +145,6 @@ void AGaiaGameMode::EnsureEcosystem()
 	}
 	if (bCommandLineWorld)
 	{
-		// La ligne de commande l'emporte sur le generateur pose dans le niveau.
 		bCommandLineWorld = false;
 		WorldGenerator->SetPresetAndSeed(StartPreset, StartSeed != 0 ? StartSeed : FMath::RandRange(1, 999999));
 	}
@@ -165,7 +154,6 @@ void AGaiaGameMode::EnsureEcosystem()
 	}
 	Eco->SetWorldGenerator(WorldGenerator);
 
-	// 2) Flore et 3) Faune.
 	if (!FloraManager)
 	{
 		for (TActorIterator<AGaiaFloraManager> It(World); It; ++It) { FloraManager = *It; break; }
@@ -184,7 +172,6 @@ void AGaiaGameMode::EnsureEcosystem()
 void AGaiaGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
-	// Avant la connexion du joueur : son point d'apparition doit etre cherche dans le monde demande.
 	ApplyCommandLine();
 }
 
@@ -207,7 +194,7 @@ void AGaiaGameMode::StartPlay()
 		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ExportAll();
-			UE_LOG(LogTemp, Log, TEXT("[GAIA] Fin de la session automatique."));
+			UE_LOG(LogTemp, Log, TEXT("[GAIA] Automated session finished."));
 			if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 			{
 				PC->ConsoleCommand(TEXT("quit"));
@@ -245,7 +232,6 @@ void AGaiaGameMode::ApplyCommandLine()
 
 void AGaiaGameMode::TakeCaptureShot()
 {
-	// Alterne vue joueur (HUD complet) et camera d'exposition, puis capture apres le fondu de camera.
 	AGaiaPlayerController* PC = Cast<AGaiaPlayerController>(GetWorld()->GetFirstPlayerController());
 	if (!PC)
 	{
@@ -253,19 +239,17 @@ void AGaiaGameMode::TakeCaptureShot()
 	}
 	if (CaptureIndex == 0 && PC->IsHelpVisible())
 	{
-		PC->SetHelpVisible(false); // aide masquee pour des captures lisibles
+		PC->SetHelpVisible(false);
 	}
 	const int32 Index = CaptureIndex++;
 	const bool bExhibition = Index % 2 == 1;
 	PC->SetExhibitionMode(bExhibition);
 	if (PC->GetHUD())
 	{
-		PC->GetHUD()->bShowHUD = !bExhibition; // exposition : image propre pour le dossier
+		PC->GetHUD()->bShowHUD = !bExhibition;
 	}
 	if (!bExhibition)
 	{
-		// Demonstration du systeme d'XP : la mutation choisie au tour precedent est greffee,
-		// puis un niveau est gagne et les 3 cartes de mutation apparaissent sur la capture.
 		if (AGaiaPlayerCreature* PlayerCreature = PC->GetPlayerCreature())
 		{
 			if (PlayerCreature->PendingChoices.Num() > 0)
@@ -275,12 +259,12 @@ void AGaiaGameMode::TakeCaptureShot()
 			PlayerCreature->GainXP(PlayerCreature->XPToNextLevel + 1.f);
 		}
 	}
-	const float Delay = 2.5f; // temps du monde : le fondu de camera est lui aussi dilate
+	const float Delay = 2.5f;
 	FTimerHandle ShotTimer;
 	GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this, Index, bExhibition]()
 	{
 		const FString File = GaiaExport::GetExportRoot() / TEXT("Captures") / CaptureName /
-			FString::Printf(TEXT("%03d_%s_t%.0f.png"), Index, bExhibition ? TEXT("exposition") : TEXT("joueur"), GetWorld()->GetTimeSeconds());
+			FString::Printf(TEXT("%03d_%s_t%.0f.png"), Index, bExhibition ? TEXT("overview") : TEXT("player"), GetWorld()->GetTimeSeconds());
 		FScreenshotRequest::RequestScreenshot(File, false, false);
 	}), Delay, false);
 }
@@ -312,13 +296,8 @@ FTransform AGaiaGameMode::FindPlayerSpawnTransform()
 
 APawn* AGaiaGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
 {
-	// On ignore les PlayerStart : le joueur apparait sur une terre fertile du monde genere.
 	return Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, FindPlayerSpawnTransform());
 }
-
-// ------------------------------------------------------------------------------------------------
-// Commandes globales
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaGameMode::RegenerateWorld(EGaiaWorldPreset Preset, int32 Seed)
 {
@@ -330,7 +309,6 @@ void AGaiaGameMode::RegenerateWorld(EGaiaWorldPreset Preset, int32 Seed)
 	FloraManager->InitializeFromWorld(WorldGenerator, Seed + 1);
 	EvolutionManager->InitializePopulation(Seed + 2);
 
-	// Le joueur est replace sur une terre emergee du nouveau monde.
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		if (APawn* Pawn = It->Get() ? It->Get()->GetPawn() : nullptr)
@@ -364,7 +342,7 @@ void AGaiaGameMode::NotifyPlayerCreatureDied(APlayerController* PC)
 	++PlayerDeaths;
 	if (UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>())
 	{
-		Eco->PushEvent(TEXT("Votre creature est morte : une nouvelle lignee emerge"), TEXT("Joueur"), 2);
+		Eco->PushEvent(TEXT("Your creature died: a new lineage emerges"), TEXT("Player"), 2);
 	}
 	TWeakObjectPtr<APlayerController> WeakPC = PC;
 	FTimerHandle Handle;
@@ -373,7 +351,7 @@ void AGaiaGameMode::NotifyPlayerCreatureDied(APlayerController* PC)
 		if (APlayerController* Controller = WeakPC.Get())
 		{
 			Controller->UnPossess();
-			RestartPlayer(Controller); // nouvelle lignee, niveau 1
+			RestartPlayer(Controller);
 		}
 	}), FMath::Max(0.1f, PlayerRespawnDelay), false);
 }

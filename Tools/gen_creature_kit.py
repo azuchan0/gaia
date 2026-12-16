@@ -1,20 +1,3 @@
-"""
-Projet GAIA - Kit modulaire de creatures (genere procéduralement, aucun logiciel 3D requis).
-
-Chaque piece respecte l'encombrement de la forme du moteur qu'elle remplace (sphere / cylindre / cone /
-cube de 100 cm, pivot au centre) : les offsets et echelles du rig commun (GaiaDefaults.cpp) restent valides
-et le projet fonctionne aussi sans le kit (repli sur /Engine/BasicShapes).
-
-Sortie : SourceArt/Creatures/SM_Gaia_<Piece>.obj, importes par Tools/unreal_setup_assets.py.
-Coordonnees construites en repere Unreal (X avant, Y droite, Z haut, cm) puis ecrites (X, -Y, Z) :
-l'importeur OBJ d'Unreal (Interchange) inverse seulement Y (changement de main). Meme regle que
-AGaiaFloraManager::ExportSpeciesMeshes, verifiee sur les boites englobantes apres import.
-
-Les couleurs par sommet portent une occlusion ambiante simplifiee (ventre et creux plus sombres) :
-le materiau M_GaiaCreature multiplie la couleur d'espece / de mutation par ce masque.
-
-Usage : python Tools/gen_creature_kit.py
-"""
 import math
 import os
 import random
@@ -22,9 +5,6 @@ import random
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "SourceArt", "Creatures")
 
 
-# --------------------------------------------------------------------------------------------
-# Petite algebre vectorielle
-# --------------------------------------------------------------------------------------------
 def add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 def mul(a, s): return (a[0] * s, a[1] * s, a[2] * s)
@@ -39,7 +19,6 @@ def smooth(t): t = max(0.0, min(1.0, t)); return t * t * (3 - 2 * t)
 
 
 class Mesh:
-    """Geometrie indexee ; AddTriangle oriente chaque face vers l'exterieur (meme regle que FGaiaMeshData)."""
 
     def __init__(self):
         self.v, self.c, self.uv, self.t = [], [], [], []
@@ -52,7 +31,7 @@ class Mesh:
 
     def tri(self, a, b, c, outward):
         A, B, C = self.v[a], self.v[b], self.v[c]
-        n = cross(sub(C, A), sub(B, A))  # normale visible en convention Unreal (cf. GaiaLSystem.cpp)
+        n = cross(sub(C, A), sub(B, A))
         if dot(n, outward) < 0:
             b, c = c, b
         self.t.append((a, b, c))
@@ -86,15 +65,11 @@ class Mesh:
             f.write("\n".join(lines) + "\n")
 
 
-# --------------------------------------------------------------------------------------------
-# Primitives generatrices
-# --------------------------------------------------------------------------------------------
 def radial(radius_fn, rings=18, segments=28, shade_fn=None, center=(0.0, 0.0, 0.0)):
-    """Surface etoilee : rayon r(direction) sur une sphere lat-long (corps, tetes, glandes...)."""
     m = Mesh()
     grid = []
     for i in range(rings + 1):
-        theta = math.pi * i / rings  # 0 = haut
+        theta = math.pi * i / rings
         row = []
         for j in range(segments + (0 if i in (0, rings) else 0)):
             phi = 2 * math.pi * j / segments
@@ -120,7 +95,6 @@ def radial(radius_fn, rings=18, segments=28, shade_fn=None, center=(0.0, 0.0, 0.
 
 
 def lathe(spine_fn, radius_fn, steps=16, sides=10, cap_bottom=True, cap_top=False, shade_fn=None):
-    """Tube le long d'une colonne vertebrale courbe (pattes, cornes, queue). t in [0,1]."""
     m = Mesh()
     rings = []
     for i in range(steps + 1):
@@ -159,7 +133,6 @@ def lathe(spine_fn, radius_fn, steps=16, sides=10, cap_bottom=True, cap_top=Fals
 
 
 def slab(outline, thickness, plane="xy", shade_mid=0.95, shade_edge=0.6, bulge=0.0):
-    """Extrusion d'un contour 2D (ailes, nageoires, mandibules, lichen). bulge bombe le centre."""
     m = Mesh()
     n = len(outline)
     cx = sum(p[0] for p in outline) / n
@@ -181,7 +154,6 @@ def slab(outline, thickness, plane="xy", shade_mid=0.95, shade_edge=0.6, bulge=0
         m.tri(cb, bot[i], bot[j], mul(up, -1))
         a, b = outline[i], outline[j]
         edge_out = place(b[1] - a[1], -(b[0] - a[0]), 0)
-        # orientation exterieure de l'arete : on verifie avec le centre du contour
         mid = ((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy)
         if (b[1] - a[1]) * mid[0] + (-(b[0] - a[0])) * mid[1] < 0:
             edge_out = mul(edge_out, -1)
@@ -205,18 +177,14 @@ def clamp_radius(p, rmax=50.0):
     return mul(p, rmax / l) if l > rmax else p
 
 
-# --------------------------------------------------------------------------------------------
-# Pieces du kit
-# --------------------------------------------------------------------------------------------
 def body():
-    """Tronc : poitrail large, croupe, crete dorsale et ventre aplati (remplace la sphere du corps)."""
     def r(d):
         x, y, z = d
         base = 44.0
-        base += 4.0 * smooth(x * 0.8 + 0.3)                 # poitrail
-        base += 6.0 * math.exp(-(y * y) / 0.012) * max(0.0, z) ** 1.5   # crete dorsale
-        base -= 7.0 * max(0.0, -z) ** 2                      # ventre plat
-        base += 2.0 * math.sin(6 * math.atan2(y, x)) * max(0.0, z)      # cotes
+        base += 4.0 * smooth(x * 0.8 + 0.3)
+        base += 6.0 * math.exp(-(y * y) / 0.012) * max(0.0, z) ** 1.5
+        base -= 7.0 * max(0.0, -z) ** 2
+        base += 2.0 * math.sin(6 * math.atan2(y, x)) * max(0.0, z)
         return min(base, 50.0)
 
     def shade(d, p):
@@ -228,13 +196,12 @@ def body():
 
 
 def head():
-    """Tete avec museau vers +X et machoire ; les yeux du rig restent en (40, +-20, 20)."""
     def r(d):
         x, y, z = d
         base = 42.0
         snout = smooth((x - 0.2) / 0.8) * (1.0 - smooth((z - 0.1) / 0.5))
         base += 10.0 * snout
-        base += 3.0 * math.exp(-((z - 0.75) ** 2) / 0.03) * math.exp(-(y * y) / 0.05)  # front
+        base += 3.0 * math.exp(-((z - 0.75) ** 2) / 0.03) * math.exp(-(y * y) / 0.05)
         base -= 4.0 * max(0.0, -z) ** 2 * (1 - snout)
         return min(base, 50.0)
 
@@ -247,12 +214,11 @@ def head():
 
 def eye():
     def shade(d, p):
-        return 1.0 if d[0] > 0.75 else 0.35  # reflet clair devant
+        return 1.0 if d[0] > 0.75 else 0.35
     return radial(lambda d: 50.0 - 4.0 * max(0.0, -d[0]), rings=10, segments=16, shade_fn=shade)
 
 
 def leg():
-    """Patte : cuisse, genou, canon fin et sabot (cylindre z in [-50, 50])."""
     def spine(t):
         return (6.0 * math.sin(t * math.pi) - 3.0, 0.0, 50.0 - 100.0 * t)
 
@@ -266,7 +232,6 @@ def leg():
 
 
 def horn():
-    """Corne annelee et recourbee (cone : base z=-50, pointe z=+50)."""
     def spine(t):
         return (-14.0 * t * t, 0.0, -50.0 + 100.0 * t)
 
@@ -289,7 +254,6 @@ def spike():
 
 
 def mandible():
-    """Mandibule en faux, allongee en X (cube etire 0.3 x 0.06 x 0.06)."""
     outline = []
     for i in range(14):
         t = i / 13
@@ -301,14 +265,13 @@ def mandible():
 
 
 def wing():
-    """Aile membraneuse en eventail (plan XY, epaisseur en Z), festonnee au bord de fuite."""
     outline = []
     n = 24
     for i in range(n):
         a = 2 * math.pi * i / n
         r = 48.0 * (0.75 + 0.25 * math.cos(a))
         if math.sin(a) < 0:
-            r *= 0.85 + 0.15 * abs(math.sin(a * 5))  # festons
+            r *= 0.85 + 0.15 * abs(math.sin(a * 5))
         outline.append((r * math.cos(a), max(-50, min(50, r * math.sin(a) * 1.05))))
     return slab(outline, 60, plane="xy", shade_mid=1.0, shade_edge=0.7, bulge=15)
 
@@ -319,7 +282,6 @@ def fin_flat():
 
 
 def fin_dorsal():
-    """Nageoire dorsale (plan XZ) : bord d'attaque droit, rayons epineux."""
     outline = [(50, -50), (30, 0), (5, 40), (-15, 50), (-30, 30), (-38, 10), (-50, -50)]
     return slab(outline, 60, plane="xz", shade_mid=1.0, shade_edge=0.6, bulge=10)
 
@@ -357,7 +319,6 @@ def tail_segment():
 
 
 def shell():
-    """Carapace a plaques hexagonales (sphere aplatie par l'echelle du rig)."""
     def plate(d):
         x, y, z = d
         theta = math.acos(max(-1, min(1, z)))
@@ -398,22 +359,22 @@ def lichen():
 
 
 PIECES = {
-    "Body": (body, "tronc du rig commun (remplace Sphere)"),
-    "Head": (head, "tete du rig commun (remplace Sphere)"),
-    "Eye": (eye, "oeil (remplace Sphere)"),
-    "Leg": (leg, "patte du rig commun et mutation Longues pattes (remplace Cylinder)"),
-    "Horn": (horn, "mutation Cornes (remplace Cone)"),
-    "Spike": (spike, "mutation Epines dorsales (remplace Cone)"),
-    "Mandible": (mandible, "mutation Mandibules (remplace Cube)"),
-    "Wing": (wing, "mutation Ailes vestigiales (remplace Cube)"),
-    "Fin": (fin_flat, "mutation Nageoires, pectorales (remplace Cube)"),
-    "FinDorsal": (fin_dorsal, "mutation Nageoires, dorsale (remplace Cube)"),
-    "Gland": (gland, "mutation Glandes a venin (remplace Sphere)"),
-    "Club": (club, "mutation Queue massue, massue (remplace Sphere)"),
-    "TailSegment": (tail_segment, "mutation Queue massue, queue (remplace Cylinder)"),
-    "Shell": (shell, "mutation Carapace (remplace Sphere)"),
-    "Moss": (moss, "mutation Mousse symbiotique (remplace Sphere)"),
-    "Lichen": (lichen, "mutation Camouflage lichen (remplace Cube)"),
+    "Body": (body, "shared rig torso (replaces Sphere)"),
+    "Head": (head, "shared rig head (replaces Sphere)"),
+    "Eye": (eye, "eye (replaces Sphere)"),
+    "Leg": (leg, "shared rig leg and Long legs mutation (replaces Cylinder)"),
+    "Horn": (horn, "Horns mutation (replaces Cone)"),
+    "Spike": (spike, "Dorsal spines mutation (replaces Cone)"),
+    "Mandible": (mandible, "Mandibles mutation (replaces Cube)"),
+    "Wing": (wing, "Vestigial wings mutation (replaces Cube)"),
+    "Fin": (fin_flat, "Fins mutation, pectoral (replaces Cube)"),
+    "FinDorsal": (fin_dorsal, "Fins mutation, dorsal (replaces Cube)"),
+    "Gland": (gland, "Venom glands mutation (replaces Sphere)"),
+    "Club": (club, "Club tail mutation, club (replaces Sphere)"),
+    "TailSegment": (tail_segment, "Club tail mutation, tail (replaces Cylinder)"),
+    "Shell": (shell, "Shell mutation (replaces Sphere)"),
+    "Moss": (moss, "Symbiotic moss mutation (replaces Sphere)"),
+    "Lichen": (lichen, "Lichen camouflage mutation (replaces Cube)"),
 }
 
 

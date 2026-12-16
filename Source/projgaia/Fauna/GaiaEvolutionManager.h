@@ -1,4 +1,3 @@
-// Projet GAIA - Partie 3 : gestion des populations et algorithme genetique.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -10,59 +9,54 @@
 
 class AGaiaWorldGenerator;
 
-/** Description d'une espece animale. */
 USTRUCT(BlueprintType)
 struct PROJGAIA_API FGaiaSpeciesConfig
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece")
-	FName SpeciesId = TEXT("Espece");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
+	FName SpeciesId = TEXT("Species");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
 	FText DisplayName;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
 	EGaiaDiet Diet = EGaiaDiet::Herbivore;
 
-	/** Classe (ou Blueprint enfant) instanciee pour cette espece. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
 	TSubclassOf<AGaiaCreature> CreatureClass;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species")
 	FLinearColor Color = FLinearColor::Gray;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Stats")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Stats")
 	float BaseHealth = 100.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Stats")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Stats")
 	float BaseDamage = 10.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Stats")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Stats")
 	float BaseSpeed = 420.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population", meta = (ClampMin = 0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population", meta = (ClampMin = 0))
 	int32 InitialCount = 20;
 
-	/** En dessous, on reintroduit des individus issus de l'archive genetique (selection + croisement). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population", meta = (ClampMin = 0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population", meta = (ClampMin = 0))
 	int32 MinPopulation = 8;
 
-	/** Capacite de charge : au-dessus, plus de reproduction. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population", meta = (ClampMin = 1))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population", meta = (ClampMin = 1))
 	int32 MaxPopulation = 50;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population")
 	TArray<EGaiaBiome> SpawnBiomes;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population", meta = (ClampMin = 1))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population", meta = (ClampMin = 1))
 	int32 StartLevelMin = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Espece|Population", meta = (ClampMin = 1))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Species|Population", meta = (ClampMin = 1))
 	int32 StartLevelMax = 1;
 };
 
-/** Statistiques agregees des individus d'une generation (calculees a leur mort). */
 USTRUCT(BlueprintType)
 struct PROJGAIA_API FGaiaGenerationStats
 {
@@ -82,17 +76,14 @@ struct PROJGAIA_API FGaiaGenerationStats
 	float AvgFitness() const { return Avg(SumFitness); }
 };
 
-/** Etat d'evolution d'une espece. */
 USTRUCT(BlueprintType)
 struct PROJGAIA_API FGaiaSpeciesRuntime
 {
 	GENERATED_BODY()
 
-	/** Meilleurs genomes observes (pool de selection par tournoi). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Evolution")
 	TArray<FGaiaScoredGenome> Archive;
 
-	/** Historique par numero de generation (courbe de fitness). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Evolution")
 	TArray<FGaiaGenerationStats> History;
 
@@ -106,17 +97,14 @@ struct PROJGAIA_API FGaiaSpeciesRuntime
 	int32 HighestGeneration = 0;
 };
 
-/** Parametres de l'algorithme genetique. */
 USTRUCT(BlueprintType)
 struct PROJGAIA_API FGaiaGAParams
 {
 	GENERATED_BODY()
 
-	/** Probabilite qu'un gene mute. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GA", meta = (ClampMin = 0, ClampMax = 1))
 	float MutationRate = 0.12f;
 
-	/** Amplitude (ecart-type) d'une mutation. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GA", meta = (ClampMin = 0, ClampMax = 2))
 	float MutationStrength = 0.4f;
 
@@ -126,11 +114,9 @@ struct PROJGAIA_API FGaiaGAParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GA", meta = (ClampMin = 2, ClampMax = 100))
 	int32 ArchiveSize = 16;
 
-	/** Fraction d'energie au-dessus de laquelle un individu peut se reproduire. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reproduction", meta = (ClampMin = 0, ClampMax = 1))
 	float ReproductionEnergyRatio = 0.75f;
 
-	/** Fraction d'energie depensee pour engendrer un petit. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reproduction", meta = (ClampMin = 0, ClampMax = 1))
 	float ReproductionCost = 0.45f;
 
@@ -140,19 +126,10 @@ struct PROJGAIA_API FGaiaGAParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reproduction", meta = (ClampMin = 0))
 	float MinAgeForReproduction = 20.f;
 
-	/** Rayon de recherche d'un partenaire (sinon reproduction asexuee par clonage mute). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reproduction", meta = (ClampMin = 0))
 	float MateSearchRadius = 1500.f;
 };
 
-/**
- * Evolution "en continu" (steady-state) :
- *  - REPRODUCTION NATURELLE : un individu bien nourri engendre un petit (croisement avec un partenaire proche + mutation).
- *    Le numero de generation de l'enfant = max(parents) + 1.
- *  - SELECTION : a sa mort, chaque individu est note (fitness = survie, nourriture, chasse, descendance) et archive ;
- *    si une espece passe sous MinPopulation, des individus sont reintroduits par tournoi + croisement + mutation.
- *  - MESURE : statistiques par generation (courbe de fitness affichee dans le HUD) et export CSV.
- */
 UCLASS(Blueprintable, meta = (DisplayName = "Gaia Evolution Manager"))
 class PROJGAIA_API AGaiaEvolutionManager : public AActor
 {
@@ -167,7 +144,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Evolution")
 	FGaiaGAParams GA;
 
-	/** Secondes entre deux passes de gestion (reproduction, reintroduction). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Evolution", meta = (ClampMin = 0.1))
 	float ManagementInterval = 1.f;
 
@@ -182,7 +158,6 @@ public:
 
 	const FGaiaSpeciesRuntime* GetRuntime(FName SpeciesId) const { return Runtime.Find(SpeciesId); }
 
-	/** Ecrit la courbe de fitness par generation dans Saved/Gaia/Evolution/fitness_curve.csv. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Gaia|Export")
 	void ExportFitnessCurve() const;
 

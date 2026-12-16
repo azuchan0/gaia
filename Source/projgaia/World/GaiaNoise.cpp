@@ -1,9 +1,7 @@
-// Projet GAIA - Partie 1 : implementation du bruit de Perlin / fBm.
 #include "World/GaiaNoise.h"
 
 FGaiaPerlinNoise::FGaiaPerlinNoise(int32 Seed)
 {
-	// Table 0..255 melangee (Fisher-Yates) avec un generateur seede, puis dupliquee pour eviter les modulos.
 	uint8 Base[256];
 	for (int32 i = 0; i < 256; ++i)
 	{
@@ -23,7 +21,6 @@ FGaiaPerlinNoise::FGaiaPerlinNoise(int32 Seed)
 
 float FGaiaPerlinNoise::Grad(int32 Hash, float X, float Y)
 {
-	// 8 directions de gradient.
 	switch (Hash & 7)
 	{
 	case 0: return  X + Y;
@@ -67,7 +64,6 @@ float FGaiaPerlinNoise::FBM(float X, float Y, int32 Octaves, float Lacunarity, f
 	float Norm = 0.f;
 	for (int32 o = 0; o < Octaves; ++o)
 	{
-		// Decalage par octave pour casser les alignements autour de l'origine.
 		Sum += Amplitude * Noise(X * Frequency + o * 17.13f, Y * Frequency + o * 31.71f);
 		Norm += Amplitude;
 		Amplitude *= Persistence;

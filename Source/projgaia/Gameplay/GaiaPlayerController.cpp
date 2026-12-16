@@ -1,4 +1,3 @@
-// Projet GAIA - Gameplay : implementation des controles.
 #include "Gameplay/GaiaPlayerController.h"
 
 #include "Core/GaiaEcosystemSubsystem.h"
@@ -39,7 +38,6 @@ void AGaiaPlayerController::BeginPlay()
 
 void AGaiaPlayerController::RegisterMappingContext()
 {
-	// Peut etre appele avant ou apres BeginPlay selon l'ordre d'initialisation : on reste idempotent.
 	if (!MappingContext || !GetLocalPlayer())
 	{
 		return;
@@ -96,7 +94,6 @@ void AGaiaPlayerController::CreateDefaultInputAssets()
 		MappingContext->MapKey(ChooseMutationActions[0], EKeys::NumPadOne);
 		MappingContext->MapKey(ChooseMutationActions[1], EKeys::NumPadTwo);
 		MappingContext->MapKey(ChooseMutationActions[2], EKeys::NumPadThree);
-		// Clavier AZERTY : les touches 1 / 2 / 3 sans Maj sont & / e accent / guillemet.
 		MappingContext->MapKey(ChooseMutationActions[0], EKeys::Ampersand);
 		MappingContext->MapKey(ChooseMutationActions[1], EKeys::E_AccentAigu);
 		MappingContext->MapKey(ChooseMutationActions[2], EKeys::Quote);
@@ -116,11 +113,11 @@ void AGaiaPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!Input)
 	{
-		UE_LOG(LogTemp, Error, TEXT("[GAIA] Enhanced Input requis (Project Settings > Input > Default Input Component Class)."));
+		UE_LOG(LogTemp, Error, TEXT("[GAIA] Enhanced Input required (Project Settings > Input > Default Input Component Class)."));
 		return;
 	}
 	Input->BindAction(CommandAction, ETriggerEvent::Started, this, &AGaiaPlayerController::OnSelectPressed);
-	Input->BindAction(CommandAction, ETriggerEvent::Triggered, this, &AGaiaPlayerController::OnSelectHeld); // maintenu = suivi du curseur
+	Input->BindAction(CommandAction, ETriggerEvent::Triggered, this, &AGaiaPlayerController::OnSelectHeld);
 	Input->BindAction(CommandAction, ETriggerEvent::Completed, this, &AGaiaPlayerController::OnSelectReleased);
 	Input->BindAction(QuickAction, ETriggerEvent::Started, this, &AGaiaPlayerController::OnQuickAction);
 	Input->BindAction(QuickAction, ETriggerEvent::Triggered, this, &AGaiaPlayerController::OnSelectHeld);
@@ -146,7 +143,7 @@ void AGaiaPlayerController::OnPossess(APawn* InPawn)
 	ObjectiveTarget.Reset();
 	if (bExhibitionMode && ExhibitionCamera)
 	{
-		SetViewTarget(ExhibitionCamera); // on reste en mode automatique apres une reapparition
+		SetViewTarget(ExhibitionCamera);
 	}
 }
 
@@ -159,10 +156,6 @@ float AGaiaPlayerController::GetTimeSinceLastClick() const
 {
 	return GetWorld()->GetTimeSeconds() - LastClickTime;
 }
-
-// ------------------------------------------------------------------------------------------------
-// Survol et selection
-// ------------------------------------------------------------------------------------------------
 
 AActor* AGaiaPlayerController::PickActorUnderCursor() const
 {
@@ -179,7 +172,6 @@ AActor* AGaiaPlayerController::PickActorUnderCursor() const
 		return Hit.GetActor();
 	}
 
-	// Tolerance a l'ecran : la cible la plus proche du curseur dans un petit rayon (creatures prioritaires).
 	float MX, MY;
 	const UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
 	if (!Eco || !GetMousePosition(MX, MY))
@@ -223,10 +215,6 @@ void AGaiaPlayerController::ClearSelection()
 	}
 }
 
-// ------------------------------------------------------------------------------------------------
-// Objectifs
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaPlayerController::SetObjective(EGaiaObjective NewObjective, AActor* Target, FVector Location)
 {
 	AGaiaPlayerCreature* Creature = GetPlayerCreature();
@@ -237,7 +225,7 @@ void AGaiaPlayerController::SetObjective(EGaiaObjective NewObjective, AActor* Ta
 	Objective = NewObjective;
 	ObjectiveTarget = Target;
 	ObjectiveLocation = Location;
-	ObjectiveAccumulator = 1000.f; // mise a jour immediate
+	ObjectiveAccumulator = 1000.f;
 
 	switch (NewObjective)
 	{
@@ -254,7 +242,7 @@ void AGaiaPlayerController::SetObjective(EGaiaObjective NewObjective, AActor* Ta
 		Creature->StopCommand();
 		break;
 	default:
-		break; // Suivre / Fuir : mis a jour en continu par UpdateObjective
+		break;
 	}
 }
 
@@ -278,7 +266,6 @@ void AGaiaPlayerController::UpdateObjective(float DeltaTime)
 		break;
 	case EGaiaObjective::Attack:
 	case EGaiaObjective::Eat:
-		// Termine : cible morte / mangee, ou ordre interrompu par la creature elle-meme.
 		if (bTargetGone || Creature->GetCommandTarget() != Target) { Objective = EGaiaObjective::None; }
 		break;
 	case EGaiaObjective::Follow:
@@ -304,7 +291,7 @@ void AGaiaPlayerController::UpdateObjective(float DeltaTime)
 			const FVector Away = (Creature->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
 			if (FVector::Dist2D(Creature->GetActorLocation(), Target->GetActorLocation()) > 3200.f)
 			{
-				Objective = EGaiaObjective::None; // hors de danger
+				Objective = EGaiaObjective::None;
 				Creature->StopCommand();
 			}
 			else
@@ -339,7 +326,6 @@ void AGaiaPlayerController::UpdateAutoPilot(float DeltaTime)
 		AutoPilotAccumulator = 0.f;
 		AutoPilot->ThinkFor(Creature);
 	}
-	// Mutations choisies seules (comme les PNJ), apres un court instant pour que le choix soit visible.
 	if (Creature->PendingChoices.Num() > 0)
 	{
 		AutoMutationDelay += DeltaTime;
@@ -362,18 +348,16 @@ void AGaiaPlayerController::PlayerTick(float DeltaTime)
 		FName Button;
 		if (GetMousePosition(MX, MY) && GaiaHUD->HitTestButton(FVector2D(MX, MY), Button))
 		{
-			Hovered = nullptr; // le curseur est sur l'interface
+			Hovered = nullptr;
 		}
 	}
 	HoveredActor = Hovered;
 
-	// L'aide s'efface d'elle-meme apres les premieres secondes (H pour la rappeler).
 	if (bShowHelp && !bHelpToggled && GetWorld()->GetRealTimeSeconds() > 30.f)
 	{
 		bShowHelp = false;
 	}
 
-	// Une selection morte ou disparue est oubliee.
 	if (const AGaiaCreature* Sel = Cast<AGaiaCreature>(SelectedActor.Get()))
 	{
 		if (Sel->IsDead()) { SelectedActor.Reset(); }
@@ -388,10 +372,6 @@ void AGaiaPlayerController::PlayerTick(float DeltaTime)
 		UpdateObjective(DeltaTime);
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Clics
-// ------------------------------------------------------------------------------------------------
 
 void AGaiaPlayerController::OnSelectPressed()
 {
@@ -416,7 +396,6 @@ void AGaiaPlayerController::OnSelectPressed()
 	AActor* Target = PickActorUnderCursor();
 	if (bExhibitionMode)
 	{
-		// Mode auto : cliquer une creature la fait suivre par la camera ; cliquer le sol rend la main au realisateur.
 		SelectedActor = Target;
 		if (ExhibitionCamera)
 		{
@@ -432,7 +411,7 @@ void AGaiaPlayerController::OnSelectPressed()
 	}
 	if (Target)
 	{
-		SelectedActor = Target; // ouvre la fiche et le selecteur d'objectif
+		SelectedActor = Target;
 		return;
 	}
 	FVector Ground;
@@ -446,7 +425,6 @@ void AGaiaPlayerController::OnSelectPressed()
 
 void AGaiaPlayerController::OnSelectHeld()
 {
-	// Bouton maintenu sur le sol : la creature suit le curseur.
 	const float Now = GetWorld()->GetRealTimeSeconds();
 	if (!bDragMoving || bExhibitionMode || Now - PressTime < 0.2f || Now - LastCommandTime < 0.12f)
 	{
@@ -526,10 +504,6 @@ void AGaiaPlayerController::HandleHudButton(FName ButtonId)
 	}
 }
 
-// ------------------------------------------------------------------------------------------------
-// Autres commandes
-// ------------------------------------------------------------------------------------------------
-
 void AGaiaPlayerController::OnZoom(const FInputActionValue& Value)
 {
 	const float Delta = Value.Get<float>();
@@ -598,7 +572,7 @@ void AGaiaPlayerController::SetExhibitionMode(bool bEnabled)
 	{
 		if (AGaiaPlayerCreature* Creature = GetPlayerCreature())
 		{
-			Creature->StopCommand(); // le joueur reprend la main
+			Creature->StopCommand();
 			SetViewTargetWithBlend(Creature, 1.f, VTBlend_Cubic);
 		}
 	}

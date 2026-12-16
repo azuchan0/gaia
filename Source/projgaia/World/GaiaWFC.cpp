@@ -1,21 +1,18 @@
-// Projet GAIA - Partie 1 : implementation du Wave Function Collapse.
 #include "World/GaiaWFC.h"
 
 FGaiaWFC::FGaiaWFC()
 {
 	FMemory::Memzero(Adjacency, sizeof(Adjacency));
 
-	// Chaque biome peut toujours toucher son semblable.
 	for (int32 b = 0; b < NumBiomes; ++b)
 	{
 		Adjacency[b] |= (1 << b);
 	}
 
-	// Regles de voisinage (symetriques). Elles imposent des transitions credibles entre biomes.
 	using B = EGaiaBiome;
-	Allow(B::DeepWater, B::Reef);		// l'ocean ne touche que le recif
-	Allow(B::Reef, B::Beach);			// le recif borde les plages...
-	Allow(B::Reef, B::Swamp);			// ...ou les mangroves
+	Allow(B::DeepWater, B::Reef);
+	Allow(B::Reef, B::Beach);
+	Allow(B::Reef, B::Swamp);
 	Allow(B::Beach, B::Desert);
 	Allow(B::Beach, B::Grassland);
 	Allow(B::Beach, B::Swamp);
@@ -27,7 +24,7 @@ FGaiaWFC::FGaiaWFC()
 	Allow(B::Grassland, B::Mountain);
 	Allow(B::Forest, B::Swamp);
 	Allow(B::Forest, B::Mountain);
-	Allow(B::Mountain, B::Snow);		// la neige n'apparait qu'au-dessus des montagnes
+	Allow(B::Mountain, B::Snow);
 }
 
 void FGaiaWFC::Allow(EGaiaBiome A, EGaiaBiome B)
@@ -74,7 +71,6 @@ bool FGaiaWFC::TrySolve(int32 Width, int32 Height, const TArray<float>& Priors, 
 
 	while (true)
 	{
-		// 1) OBSERVATION : cellule non resolue d'entropie minimale.
 		int32 Best = INDEX_NONE;
 		float BestEntropy = TNumericLimits<float>::Max();
 		for (int32 i = 0; i < NumCells; ++i)
@@ -95,7 +91,6 @@ bool FGaiaWFC::TrySolve(int32 Width, int32 Height, const TArray<float>& Priors, 
 					SumWLogW += W * FMath::Loge(W);
 				}
 			}
-			// Entropie de Shannon ponderee + petit bruit pour departager les egalites.
 			const float Entropy = FMath::Loge(Sum) - SumWLogW / Sum + Rng.FRand() * 1e-4f;
 			if (Entropy < BestEntropy)
 			{
@@ -106,10 +101,9 @@ bool FGaiaWFC::TrySolve(int32 Width, int32 Height, const TArray<float>& Priors, 
 
 		if (Best == INDEX_NONE)
 		{
-			return true; // toutes les cellules sont resolues
+			return true;
 		}
 
-		// 2) EFFONDREMENT : tirage pondere parmi les biomes encore possibles.
 		{
 			const uint16 M = Masks[Best];
 			float Total = 0.f;
@@ -129,7 +123,6 @@ bool FGaiaWFC::TrySolve(int32 Width, int32 Height, const TArray<float>& Priors, 
 			Stack.Push(Best);
 		}
 
-		// 3) PROPAGATION des contraintes de voisinage.
 		while (Stack.Num() > 0)
 		{
 			const int32 Cell = Stack.Pop(EAllowShrinking::No);
@@ -151,7 +144,7 @@ bool FGaiaWFC::TrySolve(int32 Width, int32 Height, const TArray<float>& Priors, 
 				const uint16 NewMask = Masks[N] & Allowed;
 				if (NewMask == 0)
 				{
-					return false; // contradiction
+					return false;
 				}
 				if (NewMask != Masks[N])
 				{

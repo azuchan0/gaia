@@ -1,4 +1,3 @@
-// Projet GAIA - Gameplay : camera du mode automatique (realisateur qui filme l'ecosysteme).
 #pragma once
 
 #include "CoreMinimal.h"
@@ -7,13 +6,6 @@
 
 class AGaiaCreature;
 
-/**
- * Realisateur automatique. Alterne deux plans :
- *  - un survol orbital lent de tout le monde genere ;
- *  - un suivi rapproche d'une creature choisie pour l'interet de la scene : chasse ou fuite en priorite,
- *    sinon un individu des generations les plus recentes (on voit ce que l'evolution a produit).
- * L'utilisateur peut imposer la creature suivie (clic) : le plan reste alors sur elle jusqu'a sa mort.
- */
 UCLASS()
 class PROJGAIA_API AGaiaExhibitionCamera : public ACameraActor
 {
@@ -22,30 +14,26 @@ class PROJGAIA_API AGaiaExhibitionCamera : public ACameraActor
 public:
 	AGaiaExhibitionCamera();
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exposition")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exhibition")
 	float OrbitDuration = 14.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exposition")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exhibition")
 	float FollowDuration = 14.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exposition")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Exhibition")
 	float OrbitSpeedDegPerSec = 6.f;
 
-	/** Creature actuellement suivie (affichee par le HUD). */
-	UFUNCTION(BlueprintPure, Category = "Gaia|Exposition")
+	UFUNCTION(BlueprintPure, Category = "Gaia|Exhibition")
 	AGaiaCreature* GetFollowedCreature() const { return bFollowing ? Followed.Get() : nullptr; }
 
-	/** Impose la creature suivie (nullptr = rend la main au realisateur automatique). */
-	UFUNCTION(BlueprintCallable, Category = "Gaia|Exposition")
+	UFUNCTION(BlueprintCallable, Category = "Gaia|Exhibition")
 	void SetFocus(AGaiaCreature* Creature);
 
-	UFUNCTION(BlueprintPure, Category = "Gaia|Exposition")
+	UFUNCTION(BlueprintPure, Category = "Gaia|Exhibition")
 	bool IsFocusLocked() const { return bLocked && Followed.IsValid(); }
 
-	/** Rapproche (+) ou eloigne (-) la camera. */
 	void AddZoom(float Delta);
 
-	/** Passe tout de suite au plan suivant. */
 	void NextShot();
 
 protected:
