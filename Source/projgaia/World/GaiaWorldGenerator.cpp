@@ -787,7 +787,11 @@ FVector AGaiaWorldGenerator::GridToWorld(int32 X, int32 Y) const
 	if (!IsGenerated()) { return GetActorLocation(); }
 	X = FMath::Clamp(X, 0, GeneratedResolution - 1);
 	Y = FMath::Clamp(Y, 0, GeneratedResolution - 1);
-	return GetActorTransform().TransformPosition(Vertices[Index(X, Y)]);
+	// Calcule depuis la grille de simulation : le maillage affiche est plus fin (RenderSubdivision), ses
+	// sommets ne correspondent pas aux cases.
+	const float Half = (GeneratedResolution - 1) * ActiveParams.CellSize * 0.5f;
+	const FVector Local(X * ActiveParams.CellSize - Half, Y * ActiveParams.CellSize - Half, SampleGroundHeight01(X, Y) * ActiveParams.AltitudeScale);
+	return GetActorTransform().TransformPosition(Local);
 }
 
 bool AGaiaWorldGenerator::RaycastGround(const FVector& Origin, const FVector& Direction, FVector& OutPoint, float MaxDistance) const
