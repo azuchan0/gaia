@@ -1,0 +1,18 @@
+Preset=Hautes terres arides
+Seed=777
+Resolution=128
+CellSize=400.0
+NoiseScale=2.400
+Roughness=0.600
+Octaves=6
+Lacunarity=2.000
+DomainWarp=0.600
+AltitudeScale=9500.0
+SeaLevel=0.200
+IslandFalloff=0.300
+Humidity=0.220
+BiomeGridResolution=48
+WFC=resolu (1 essais)
+
+Index des biomes : 0 Ocean, 1 Recif, 2 Plage, 3 Desert, 4 Prairie, 5 Foret, 6 Marais, 7 Montagne, 8 Neige
+Import Landscape : Scale X/Y = 400.0, Scale Z = 18.55 (heightmap_16bit.png)

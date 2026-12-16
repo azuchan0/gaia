@@ -1,0 +1,18 @@
+Preset=Archipel humide
+Seed=4242
+Resolution=128
+CellSize=400.0
+NoiseScale=3.600
+Roughness=0.520
+Octaves=6
+Lacunarity=2.000
+DomainWarp=0.500
+AltitudeScale=5000.0
+SeaLevel=0.480
+IslandFalloff=0.850
+Humidity=0.680
+BiomeGridResolution=48
+WFC=resolu (1 essais)
+
+Index des biomes : 0 Ocean, 1 Recif, 2 Plage, 3 Desert, 4 Prairie, 5 Foret, 6 Marais, 7 Montagne, 8 Neige
+Import Landscape : Scale X/Y = 400.0, Scale Z = 9.77 (heightmap_16bit.png)

@@ -1,0 +1,18 @@
+Preset=Pangee temperee
+Seed=2024
+Resolution=128
+CellSize=400.0
+NoiseScale=1.800
+Roughness=0.480
+Octaves=6
+Lacunarity=2.000
+DomainWarp=0.300
+AltitudeScale=6500.0
+SeaLevel=0.300
+IslandFalloff=0.550
+Humidity=0.500
+BiomeGridResolution=48
+WFC=resolu (1 essais)
+
+Index des biomes : 0 Ocean, 1 Recif, 2 Plage, 3 Desert, 4 Prairie, 5 Foret, 6 Marais, 7 Montagne, 8 Neige
+Import Landscape : Scale X/Y = 400.0, Scale Z = 12.70 (heightmap_16bit.png)
