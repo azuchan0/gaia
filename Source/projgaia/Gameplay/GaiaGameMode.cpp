@@ -68,7 +68,19 @@ void AGaiaGameMode::EnsureEnvironment()
 			S.bOverride_AutoExposureBias = true;
 			S.AutoExposureBias = ExposureBias;
 			S.bOverride_VignetteIntensity = true;
-			S.VignetteIntensity = 0.35f;
+			S.VignetteIntensity = 0.3f;
+			// Etalonnage leger : couleurs un peu plus franches, ombres moins bouchees.
+			S.bOverride_ColorSaturation = true;
+			S.ColorSaturation = FVector4(1.08f, 1.08f, 1.08f, 1.f);
+			S.bOverride_ColorContrast = true;
+			S.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+			S.bOverride_AmbientOcclusionIntensity = true;
+			S.AmbientOcclusionIntensity = 0.6f;
+			S.bOverride_BloomIntensity = true;
+			S.BloomIntensity = 0.35f;
+			// Pas de flou de mouvement : les cameras suivent des creatures en mouvement, le sol devenait flou.
+			S.bOverride_MotionBlurAmount = true;
+			S.MotionBlurAmount = 0.f;
 		}
 	}
 
@@ -77,10 +89,11 @@ void AGaiaGameMode::EnsureEnvironment()
 		return;
 	}
 
-	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0, 0, 10000), FRotator(-42.f, 35.f, 0.f), Params))
+	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0, 0, 10000), FRotator(-36.f, 128.f, 0.f), Params))
 	{
 		Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 		Sun->GetLightComponent()->SetIntensity(9.f);
+		Sun->GetLightComponent()->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f)); // soleil legerement chaud
 		if (UDirectionalLightComponent* SunComp = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 		{
 			SunComp->SetAtmosphereSunLight(true);
@@ -108,7 +121,12 @@ void AGaiaGameMode::EnsureEnvironment()
 	{
 		if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 		{
-			Fog->GetComponent()->SetFogDensity(0.006f); // brume legere : la carte reste lisible vue de haut
+			// Brume legere et bleutee, seulement au loin : la carte reste nette vue de haut.
+			UExponentialHeightFogComponent* FogComp = Fog->GetComponent();
+			FogComp->SetFogDensity(0.0018f);
+			FogComp->SetFogHeightFalloff(0.35f);
+			FogComp->SetStartDistance(6000.f);
+			FogComp->SetFogInscatteringColor(FLinearColor(0.32f, 0.45f, 0.62f));
 		}
 	}
 }

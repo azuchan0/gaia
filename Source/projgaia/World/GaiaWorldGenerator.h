@@ -5,9 +5,13 @@
 #include "GameFramework/Actor.h"
 #include "Core/GaiaTypes.h"
 #include "ProceduralMeshComponent.h"
+#include "World/GaiaNoise.h"
 #include "GaiaWorldGenerator.generated.h"
 
 class UMaterialInterface;
+class UStaticMeshComponent;
+class UTexture2D;
+class UMaterialInstanceDynamic;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FGaiaOnWorldGenerated, AGaiaWorldGenerator*, Generator);
 
@@ -48,6 +52,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Rendu")
 	TObjectPtr<UMaterialInterface> TerrainMaterial;
 
+	/** Materiau de la surface de l'eau (M_GaiaWater par defaut). Sans lui, l'eau est peinte sur le terrain. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Rendu")
+	TObjectPtr<UMaterialInterface> WaterMaterial;
+
+	/**
+	 * Subdivision du mesh affiche par rapport a la grille de simulation (2 = 4 fois plus de triangles).
+	 * Le relief est lisse par interpolation bicubique : la simulation (flore, faune) garde sa grille.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Rendu", meta = (ClampMin = "1", ClampMax = "4"))
+	int32 RenderSubdivision = 2;
+
+	/** Micro-relief ajoute aux terres (fraction de AltitudeScale) : casse l'aspect lisse du bruit basse frequence. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Rendu", meta = (ClampMin = "0.0", ClampMax = "0.03"))
+	float DetailAmplitude = 0.008f;
+
+	/** Profondeur maximale des fonds marins sous la surface (fraction de AltitudeScale). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gaia|Rendu", meta = (ClampMin = "0.0", ClampMax = "0.2"))
+	float SeabedDepth = 0.07f;
+
 	UPROPERTY(BlueprintAssignable, Category = "Gaia|Monde")
 	FGaiaOnWorldGenerated OnWorldGenerated;
 
@@ -75,6 +98,12 @@ public:
 
 	bool IsGenerated() const { return GeneratedResolution > 1; }
 	int32 GetResolution() const { return GeneratedResolution; }
+
+	/**
+	 * Intersection d'un rayon avec le sol (calculee sur le relief, sans la physique) : sert au point & clic.
+	 * Renvoie faux si le rayon ne touche pas le terrain.
+	 */
+	bool RaycastGround(const FVector& Origin, const FVector& Direction, FVector& OutPoint, float MaxDistance = 200000.f) const;
 
 	/** Altitude du sol (Z monde) a une position. */
 	UFUNCTION(BlueprintPure, Category = "Gaia|Monde")
@@ -116,8 +145,8 @@ public:
 	float GetHeight01AtGrid(int32 X, int32 Y) const { return FinalHeights01[Index(X, Y)]; }
 
 	/**
-	 * Melange une couleur par sommet (RGB + alpha = intensite) par-dessus la couleur des biomes.
-	 * Utilise par l'automate cellulaire pour peindre la biomasse directement sur le terrain.
+	 * Melange une couleur par cellule (RGB + alpha = intensite) par-dessus la couleur des biomes,
+	 * via une texture lue par M_GaiaTerrain. Utilise par l'automate cellulaire pour peindre la biomasse.
 	 */
 	void ApplyColorOverlay(const TArray<FLinearColor>& Overlay);
 
@@ -129,6 +158,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gaia|Rendu")
 	TObjectPtr<UProceduralMeshComponent> TerrainMesh;
+
+	/** Surface de l'eau : un plan au niveau de la mer, au-dessus des fonds sculptes. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Gaia|Rendu")
+	TObjectPtr<UStaticMeshComponent> WaterSurface;
 
 private:
 	int32 Index(int32 X, int32 Y) const { return Y * GeneratedResolution + X; }
@@ -143,6 +176,16 @@ private:
 	/** Echantillonnage bilineaire d'une grille de sommets. */
 	float SampleBilinear(const TArray<float>& Grid, float GX, float GY) const;
 
+	/** Altitude [0,1] lissee (bicubique) + micro-relief : partagee par le rendu et GetGroundZ (le sol affiche = le sol simule). */
+	float SampleGroundHeight01(float GX, float GY) const;
+
+	/** Couleur sRGB d'un sommet affiche : biome, variations, pente rocheuse, rivage, fonds marins. */
+	FLinearColor ComputeRenderColor(float GX, float GY, float Height01, const FVector& Normal) const;
+
+	void UpdateWaterSurface(const FGaiaWorldParams& P);
+	void SetupTerrainMaterial();
+	bool HasWaterSurface() const;
+
 	FGaiaWorldParams ActiveParams;
 	int32 GeneratedResolution = 0;
 	int32 WFCAttemptsUsed = 0;
@@ -154,6 +197,11 @@ private:
 	TArray<EGaiaBiome> BiomeGrid;	// grille WFC (BiomeGridResolution^2)
 	TArray<EGaiaBiome> VertexBiomes;// biome de chaque sommet
 
+	TArray<float> WaterSmooth;		// masque d'eau floute (rivages doux)
+	TArray<float> WaterDepth01;		// profondeur relative sous la mer [0,1]
+	FGaiaPerlinNoise DetailNoise{ 1 };
+	int32 RenderRes = 0;
+
 	TArray<FVector> Vertices;
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
@@ -161,4 +209,15 @@ private:
 	TArray<FProcMeshTangent> Tangents;
 	TArray<FLinearColor> BaseColors;
 	TArray<FLinearColor> DisplayColors;
+
+	/** Biomasse de la flore peinte via une texture (1 texel = 1 cellule de simulation). */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> OverlayTexture;
+
+	/** Collision du sol en jeu (resolution de simulation), creee a l'execution. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> CollisionMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TerrainMID;
 };

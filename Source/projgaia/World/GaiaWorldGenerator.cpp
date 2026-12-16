@@ -10,6 +10,11 @@
 #include "HAL/FileManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Core/GaiaDefaults.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Async/ParallelFor.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 AGaiaWorldGenerator::AGaiaWorldGenerator()
 {
@@ -20,6 +25,17 @@ AGaiaWorldGenerator::AGaiaWorldGenerator()
 	TerrainMesh->bUseAsyncCooking = false; // collision disponible immediatement pour placer les creatures
 	TerrainMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	TerrainMesh->SetCastShadow(true);
+
+	WaterSurface = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WaterSurface"));
+	WaterSurface->SetupAttachment(TerrainMesh);
+	WaterSurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WaterSurface->SetCastShadow(false);
+	WaterSurface->SetVisibility(false);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (PlaneMesh.Succeeded())
+	{
+		WaterSurface->SetStaticMesh(PlaneMesh.Object);
+	}
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> VertexColorMat(TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
 	if (VertexColorMat.Succeeded())
@@ -98,6 +114,7 @@ void AGaiaWorldGenerator::Generate()
 	ActiveParams.Resolution = FMath::Clamp(ActiveParams.Resolution, 32, 256);
 	ActiveParams.BiomeGridResolution = FMath::Clamp(ActiveParams.BiomeGridResolution, 8, 96);
 	GeneratedResolution = ActiveParams.Resolution;
+	DetailNoise = FGaiaPerlinNoise(ActiveParams.Seed * 7 + 4241);
 
 	GenerateHeightAndMoisture(ActiveParams);
 	SolveBiomes(ActiveParams);
@@ -333,112 +350,422 @@ void AGaiaWorldGenerator::SolveBiomes(const FGaiaWorldParams& P)
 		}
 		FinalHeights01[i] = H;
 	}
+
+	// Conserves pour le rendu : rivages doux et profondeur des fonds marins.
+	WaterSmooth = WaterMask;
+	WaterDepth01.SetNumUninitialized(Res * Res);
+	for (int32 i = 0; i < Res * Res; ++i)
+	{
+		WaterDepth01[i] = FMath::Clamp((P.SeaLevel - RawHeights01[i]) / 0.12f, 0.f, 1.f);
+	}
+}
+
+namespace
+{
+	/** Palette secondaire de chaque biome : le bruit de variation melange les deux tons (valeurs sRGB). */
+	FLinearColor BiomeAltColor(EGaiaBiome Biome)
+	{
+		switch (Biome)
+		{
+		case EGaiaBiome::DeepWater:	return FLinearColor(0.05f, 0.13f, 0.22f);
+		case EGaiaBiome::Reef:		return FLinearColor(0.30f, 0.52f, 0.46f);
+		case EGaiaBiome::Beach:		return FLinearColor(0.80f, 0.70f, 0.50f);
+		case EGaiaBiome::Desert:	return FLinearColor(0.86f, 0.70f, 0.47f);
+		case EGaiaBiome::Grassland:	return FLinearColor(0.58f, 0.62f, 0.30f);
+		case EGaiaBiome::Forest:	return FLinearColor(0.12f, 0.27f, 0.12f);
+		case EGaiaBiome::Swamp:		return FLinearColor(0.20f, 0.27f, 0.19f);
+		case EGaiaBiome::Mountain:	return FLinearColor(0.36f, 0.34f, 0.33f);
+		case EGaiaBiome::Snow:		return FLinearColor(0.86f, 0.90f, 0.96f);
+		default:					return FLinearColor::Black;
+		}
+	}
+
+	/** Spline de Catmull-Rom 1D. */
+	float CatmullRom(float P0, float P1, float P2, float P3, float T)
+	{
+		const float T2 = T * T, T3 = T2 * T;
+		return 0.5f * ((2.f * P1) + (-P0 + P2) * T + (2.f * P0 - 5.f * P1 + 4.f * P2 - P3) * T2 + (-P0 + 3.f * P1 - 3.f * P2 + P3) * T3);
+	}
+
+	const FLinearColor RockColor(0.40f, 0.37f, 0.34f);
+	const FLinearColor RockDarkColor(0.27f, 0.25f, 0.24f);
+	const FLinearColor WetSandColor(0.62f, 0.55f, 0.40f);
+	const FLinearColor ShallowSeabedColor(0.55f, 0.62f, 0.48f);
+}
+
+float AGaiaWorldGenerator::SampleGroundHeight01(float GX, float GY) const
+{
+	const int32 Res = GeneratedResolution;
+	GX = FMath::Clamp(GX, 0.f, static_cast<float>(Res - 1));
+	GY = FMath::Clamp(GY, 0.f, static_cast<float>(Res - 1));
+	const int32 X1 = FMath::Min(FMath::FloorToInt(GX), Res - 2);
+	const int32 Y1 = FMath::Min(FMath::FloorToInt(GY), Res - 2);
+	const float TX = GX - X1, TY = GY - Y1;
+
+	// Bicubique (Catmull-Rom) bornee par les 4 sommets voisins : pas de depassement sous la mer ni de pics parasites.
+	auto H = [this, Res](int32 X, int32 Y) { return FinalHeights01[FMath::Clamp(Y, 0, Res - 1) * Res + FMath::Clamp(X, 0, Res - 1)]; };
+	float Rows[4];
+	for (int32 k = 0; k < 4; ++k)
+	{
+		const int32 Y = Y1 - 1 + k;
+		Rows[k] = CatmullRom(H(X1 - 1, Y), H(X1, Y), H(X1 + 1, Y), H(X1 + 2, Y), TX);
+	}
+	float Height = CatmullRom(Rows[0], Rows[1], Rows[2], Rows[3], TY);
+	const float A = H(X1, Y1), B = H(X1 + 1, Y1), C = H(X1, Y1 + 1), D = H(X1 + 1, Y1 + 1);
+	Height = FMath::Clamp(Height, FMath::Min(FMath::Min(A, B), FMath::Min(C, D)), FMath::Max(FMath::Max(A, B), FMath::Max(C, D)));
+
+	// Micro-relief sur les terres seulement, attenue pres de l'eau.
+	const float Sea = ActiveParams.SeaLevel;
+	const float Land = FMath::SmoothStep(Sea + 0.004f, Sea + 0.05f, Height);
+	if (Land > 0.f && DetailAmplitude > 0.f)
+	{
+		const float Detail = DetailNoise.FBM(GX * 0.22f + 31.f, GY * 0.22f + 17.f, 4, 2.1f, 0.55f);
+		Height += Detail * DetailAmplitude * Land;
+	}
+	return Height;
+}
+
+FLinearColor AGaiaWorldGenerator::ComputeRenderColor(float GX, float GY, float Height01, const FVector& Normal) const
+{
+	const FGaiaWorldParams& P = ActiveParams;
+	const int32 G = P.BiomeGridResolution;
+	const float GridScale = static_cast<float>(G - 1) / (GeneratedResolution - 1);
+
+	// Biome : melange bilineaire des 4 tuiles WFC voisines ; chaque biome varie entre deux tons selon un bruit.
+	const float BX = FMath::Clamp(GX * GridScale, 0.f, static_cast<float>(G - 1));
+	const float BY = FMath::Clamp(GY * GridScale, 0.f, static_cast<float>(G - 1));
+	const int32 X0 = FMath::FloorToInt(BX), Y0 = FMath::FloorToInt(BY);
+	const int32 X1 = FMath::Min(X0 + 1, G - 1), Y1 = FMath::Min(Y0 + 1, G - 1);
+	const float TX = BX - X0, TY = BY - Y0;
+	const float Var = FMath::Clamp(DetailNoise.FBM(GX * 0.09f + 3.f, GY * 0.09f + 11.f, 3, 2.f, 0.5f) * 1.4f + 0.5f, 0.f, 1.f);
+	auto Tone = [Var](EGaiaBiome B) { return FMath::Lerp(GaiaBiome::GetColor(B), BiomeAltColor(B), Var); };
+	FLinearColor C = FMath::Lerp(
+		FMath::Lerp(Tone(BiomeGrid[Y0 * G + X0]), Tone(BiomeGrid[Y0 * G + X1]), TX),
+		FMath::Lerp(Tone(BiomeGrid[Y1 * G + X0]), Tone(BiomeGrid[Y1 * G + X1]), TX), TY);
+
+	const float Sea = P.SeaLevel;
+	const float Water = SampleBilinear(WaterSmooth, GX, GY);
+	const float Fine = DetailNoise.Noise(GX * 0.7f + 50.f, GY * 0.7f + 50.f); // grain fin [-1,1]
+
+	if (Height01 < Sea + 0.002f && HasWaterSurface())
+	{
+		// Fonds marins vus a travers l'eau : sable clair pres du rivage, bleu profond au large.
+		const float Depth = SampleBilinear(WaterDepth01, GX, GY);
+		FLinearColor Bed = FMath::Lerp(ShallowSeabedColor, C, FMath::SmoothStep(0.f, 0.35f, Depth));
+		Bed = FMath::Lerp(Bed, BiomeAltColor(EGaiaBiome::DeepWater), FMath::SmoothStep(0.3f, 1.f, Depth));
+		return Bed * (1.f + 0.06f * Fine);
+	}
+
+	// Rivage : sable mouille le long de l'eau.
+	const float Shore = FMath::SmoothStep(0.08f, 0.45f, Water) * (1.f - FMath::SmoothStep(Sea + 0.02f, Sea + 0.06f, Height01));
+	C = FMath::Lerp(C, WetSandColor, Shore * 0.8f);
+
+	// Pentes rocheuses : la roche affleure des que la pente depasse ~30 degres.
+	const float Rel = FMath::Clamp((Height01 - Sea) / FMath::Max(1.f - Sea, KINDA_SMALL_NUMBER), 0.f, 1.f);
+	const float Slope = 1.f - FMath::Clamp(Normal.Z, 0.f, 1.f);
+	const float Rock = FMath::SmoothStep(0.10f, 0.26f, Slope + 0.03f * Fine) * (1.f - Shore);
+	C = FMath::Lerp(C, FMath::Lerp(RockColor, RockDarkColor, Var), Rock);
+
+	// Neige sur les sommets plats ; sommets plus froids et desatures.
+	const float Snow = FMath::SmoothStep(0.80f, 0.90f, Rel + 0.04f * Fine) * (1.f - FMath::SmoothStep(0.18f, 0.32f, Slope));
+	C = FMath::Lerp(C, GaiaBiome::GetColor(EGaiaBiome::Snow), Snow);
+	const float Grey = (C.R + C.G + C.B) / 3.f;
+	C = FMath::Lerp(C, FLinearColor(Grey, Grey, Grey * 1.05f), FMath::SmoothStep(0.5f, 0.85f, Rel) * 0.35f * (1.f - Snow));
+
+	// Grain fin et lumiere d'altitude legere.
+	return C * (0.94f + 0.08f * Rel + 0.05f * Fine);
+}
+
+bool AGaiaWorldGenerator::HasWaterSurface() const
+{
+	return WaterSurface && WaterSurface->IsVisible() && WaterMaterial != nullptr;
+}
+
+void AGaiaWorldGenerator::UpdateWaterSurface(const FGaiaWorldParams& P)
+{
+	if (!WaterMaterial)
+	{
+		WaterMaterial = UGaiaDefaults::LoadIfExists<UMaterialInterface>(UGaiaDefaults::WaterMaterialPath);
+	}
+	if (!WaterSurface)
+	{
+		return;
+	}
+	const bool bVisible = WaterMaterial != nullptr;
+	WaterSurface->SetVisibility(bVisible);
+	if (!bVisible)
+	{
+		return;
+	}
+	// Le plan du moteur mesure 100 x 100 cm : on le dimensionne a la taille du terrain.
+	const float Size = (GeneratedResolution - 1) * P.CellSize;
+	WaterSurface->SetRelativeLocation(FVector(0.f, 0.f, P.SeaLevel * P.AltitudeScale + 15.f));
+	WaterSurface->SetRelativeScale3D(FVector(Size / 100.f, Size / 100.f, 1.f));
+	WaterSurface->SetMaterial(0, WaterMaterial);
 }
 
 void AGaiaWorldGenerator::BuildMesh(const FGaiaWorldParams& P)
 {
 	const int32 Res = GeneratedResolution;
-	const int32 Num = Res * Res;
+	const int32 S = FMath::Clamp(RenderSubdivision, 1, 4);
+	RenderRes = (Res - 1) * S + 1;
+	const int32 RR = RenderRes;
+	const int32 Num = RR * RR;
 	const float Half = (Res - 1) * P.CellSize * 0.5f;
-	const int32 G = P.BiomeGridResolution;
-	const float GridScale = static_cast<float>(G - 1) / (Res - 1);
+	const float Step = P.CellSize / S;
+
+	UpdateWaterSurface(P);
+	const bool bWater = HasWaterSurface();
+
+	// 1) Relief affiche : sol lisse + fonds marins creuses sous la surface de l'eau.
+	TArray<float> RenderH;
+	RenderH.SetNumUninitialized(Num);
+	ParallelFor(RR, [&](int32 Y)
+	{
+		for (int32 X = 0; X < RR; ++X)
+		{
+			const float GX = static_cast<float>(X) / S;
+			const float GY = static_cast<float>(Y) / S;
+			float H = SampleGroundHeight01(GX, GY);
+			if (bWater)
+			{
+				const float W = SampleBilinear(WaterSmooth, GX, GY);
+				const float D = SampleBilinear(WaterDepth01, GX, GY);
+				H -= FMath::SmoothStep(0.f, 1.f, W) * (0.012f + SeabedDepth * D);
+			}
+			RenderH[Y * RR + X] = H;
+		}
+	});
 
 	Vertices.SetNumUninitialized(Num);
 	Normals.SetNumUninitialized(Num);
 	UVs.SetNumUninitialized(Num);
 	Tangents.SetNumUninitialized(Num);
-	BaseColors.SetNumUninitialized(Num);
+	BaseColors.SetNumUninitialized(Res * Res);
+	DisplayColors.SetNumUninitialized(Num);
 
+	for (int32 Y = 0; Y < RR; ++Y)
+	{
+		for (int32 X = 0; X < RR; ++X)
+		{
+			const int32 i = Y * RR + X;
+			Vertices[i] = FVector(X * Step - Half, Y * Step - Half, RenderH[i] * P.AltitudeScale);
+			// UV = centre des texels de la grille de simulation : la texture d'overlay tombe pile sur les cellules.
+			UVs[i] = FVector2D((static_cast<float>(X) / S + 0.5f) / Res, (static_cast<float>(Y) / S + 0.5f) / Res);
+		}
+	}
+
+	// 2) Normales par differences centrales.
+	for (int32 Y = 0; Y < RR; ++Y)
+	{
+		for (int32 X = 0; X < RR; ++X)
+		{
+			const float HL = Vertices[Y * RR + FMath::Max(X - 1, 0)].Z;
+			const float HR = Vertices[Y * RR + FMath::Min(X + 1, RR - 1)].Z;
+			const float HD = Vertices[FMath::Max(Y - 1, 0) * RR + X].Z;
+			const float HU = Vertices[FMath::Min(Y + 1, RR - 1) * RR + X].Z;
+			const FVector N = FVector(HL - HR, HD - HU, 2.f * Step).GetSafeNormal();
+			Normals[Y * RR + X] = N;
+			Tangents[Y * RR + X] = FProcMeshTangent(FVector::CrossProduct(FVector::RightVector, N).GetSafeNormal(), false);
+		}
+	}
+
+	// 3) Couleurs (sRGB, linearisees par le materiau). Sans plan d'eau, l'eau reste peinte en bleu sur le terrain.
+	ParallelFor(RR, [&](int32 Y)
+	{
+		for (int32 X = 0; X < RR; ++X)
+		{
+			const int32 i = Y * RR + X;
+			const float GX = static_cast<float>(X) / S;
+			const float GY = static_cast<float>(Y) / S;
+			FLinearColor C = ComputeRenderColor(GX, GY, RenderH[i], Normals[i]);
+			if (!bWater)
+			{
+				const float W = SampleBilinear(WaterSmooth, GX, GY);
+				const float D = SampleBilinear(WaterDepth01, GX, GY);
+				const FLinearColor Sea = FMath::Lerp(GaiaBiome::GetColor(EGaiaBiome::Reef), GaiaBiome::GetColor(EGaiaBiome::DeepWater), D);
+				C = FMath::Lerp(C, Sea, FMath::SmoothStep(0.45f, 0.6f, W));
+			}
+			C.A = 1.f;
+			DisplayColors[i] = C;
+		}
+	});
+	// Couleurs de base a la resolution de simulation (exports, apercu des biomes).
 	for (int32 Y = 0; Y < Res; ++Y)
 	{
 		for (int32 X = 0; X < Res; ++X)
 		{
-			const int32 i = Y * Res + X;
-			Vertices[i] = FVector(X * P.CellSize - Half, Y * P.CellSize - Half, FinalHeights01[i] * P.AltitudeScale);
-			UVs[i] = FVector2D(static_cast<float>(X) / (Res - 1), static_cast<float>(Y) / (Res - 1));
-
-			// Couleur = melange bilineaire des 4 tuiles de biome voisines (transitions douces).
-			const float GX = X * GridScale;
-			const float GY = Y * GridScale;
-			const int32 X0 = FMath::FloorToInt(GX), Y0 = FMath::FloorToInt(GY);
-			const int32 X1 = FMath::Min(X0 + 1, G - 1), Y1 = FMath::Min(Y0 + 1, G - 1);
-			const float TX = GX - X0, TY = GY - Y0;
-			const FLinearColor C = FMath::Lerp(
-				FMath::Lerp(GaiaBiome::GetColor(BiomeGrid[Y0 * G + X0]), GaiaBiome::GetColor(BiomeGrid[Y0 * G + X1]), TX),
-				FMath::Lerp(GaiaBiome::GetColor(BiomeGrid[Y1 * G + X0]), GaiaBiome::GetColor(BiomeGrid[Y1 * G + X1]), TX), TY);
-
-			// Ombrage par l'altitude : eau plus sombre en profondeur, terres plus claires en hauteur.
-			float Shade = 1.f;
-			if (GaiaBiome::IsWater(VertexBiomes[i]))
-			{
-				Shade = FMath::Lerp(0.55f, 1.15f, FMath::Clamp(RawHeights01[i] / FMath::Max(P.SeaLevel, 0.01f), 0.f, 1.f));
-			}
-			else
-			{
-				Shade = FMath::Lerp(0.85f, 1.15f, FinalHeights01[i]);
-			}
-			BaseColors[i] = FLinearColor(C.R * Shade, C.G * Shade, C.B * Shade, 1.f);
+			BaseColors[Y * Res + X] = DisplayColors[(Y * S) * RR + X * S];
 		}
 	}
 
-	// Normales par differences centrales.
-	for (int32 Y = 0; Y < Res; ++Y)
+	// 4) Triangles (ordre des sommets choisi pour que la face visible regarde +Z).
+	Triangles.Reset((RR - 1) * (RR - 1) * 6);
+	for (int32 Y = 0; Y < RR - 1; ++Y)
 	{
-		for (int32 X = 0; X < Res; ++X)
+		for (int32 X = 0; X < RR - 1; ++X)
 		{
-			const float HL = Vertices[Y * Res + FMath::Max(X - 1, 0)].Z;
-			const float HR = Vertices[Y * Res + FMath::Min(X + 1, Res - 1)].Z;
-			const float HD = Vertices[FMath::Max(Y - 1, 0) * Res + X].Z;
-			const float HU = Vertices[FMath::Min(Y + 1, Res - 1) * Res + X].Z;
-			const FVector N = FVector(HL - HR, HD - HU, 2.f * P.CellSize).GetSafeNormal();
-			Normals[Y * Res + X] = N;
-			Tangents[Y * Res + X] = FProcMeshTangent(FVector::CrossProduct(FVector::RightVector, N).GetSafeNormal(), false);
-		}
-	}
-
-	// Triangles (ordre des sommets choisi pour que la face visible regarde +Z).
-	Triangles.Reset((Res - 1) * (Res - 1) * 6);
-	for (int32 Y = 0; Y < Res - 1; ++Y)
-	{
-		for (int32 X = 0; X < Res - 1; ++X)
-		{
-			const int32 I00 = Y * Res + X;
+			const int32 I00 = Y * RR + X;
 			const int32 I10 = I00 + 1;
-			const int32 I01 = I00 + Res;
+			const int32 I01 = I00 + RR;
 			const int32 I11 = I01 + 1;
 			Triangles.Append({ I00, I01, I10 });
 			Triangles.Append({ I10, I01, I11 });
 		}
 	}
 
-	DisplayColors = BaseColors;
 	TerrainMesh->ClearAllMeshSections();
-	TerrainMesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, DisplayColors, Tangents, true);
-	if (!TerrainMaterial || TerrainMaterial->GetPathName().StartsWith(TEXT("/Engine/")))
+	TerrainMesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, DisplayColors, Tangents, false);
+
+	// 5) Collision du sol en jeu. Dans UE 5.9, la collision "complexe" d'un ProceduralMesh se comporte comme une
+	//    coque convexe englobant tout le terrain (le joueur tombait a travers ou flottait au-dessus). On construit
+	//    donc nous-memes la collision simple : une colonne convexe par carre de 2 x 2 cellules (8 m), dont le
+	//    dessus suit le sol de GetGroundZ (l'eau reste une surface praticable, sans les fonds marins).
+	{
+		UWorld* World = GetWorld();
+		const bool bGameWorld = World && World->IsGameWorld();
+		TerrainMesh->SetCollisionEnabled(bGameWorld ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		if (bGameWorld)
+		{
+			if (CollisionMesh)
+			{
+				CollisionMesh->DestroyComponent();
+			}
+			const float CellHalf = (Res - 1) * P.CellSize * 0.5f;
+			TArray<float> GroundZ;
+			GroundZ.SetNumUninitialized(Res * Res);
+			for (int32 Y = 0; Y < Res; ++Y)
+			{
+				for (int32 X = 0; X < Res; ++X)
+				{
+					GroundZ[Y * Res + X] = SampleGroundHeight01(X, Y) * P.AltitudeScale;
+				}
+			}
+			const int32 Patch = 2;
+			TArray<TArray<FVector>> Convexes;
+			for (int32 PY = 0; PY < Res - 1; PY += Patch)
+			{
+				for (int32 PX = 0; PX < Res - 1; PX += Patch)
+				{
+					TArray<FVector>& Hull = Convexes.AddDefaulted_GetRef();
+					float MinZ = TNumericLimits<float>::Max();
+					for (int32 Y = PY; Y <= FMath::Min(PY + Patch, Res - 1); ++Y)
+					{
+						for (int32 X = PX; X <= FMath::Min(PX + Patch, Res - 1); ++X)
+						{
+							const float Z = GroundZ[Y * Res + X];
+							Hull.Add(FVector(X * P.CellSize - CellHalf, Y * P.CellSize - CellHalf, Z));
+							MinZ = FMath::Min(MinZ, Z);
+						}
+					}
+					// Base de la colonne, 20 m sous le point le plus bas du carre.
+					const int32 NumTop = Hull.Num();
+					for (int32 k = 0; k < NumTop; ++k)
+					{
+						Hull.Add(FVector(Hull[k].X, Hull[k].Y, MinZ - 2000.f));
+					}
+				}
+			}
+			CollisionMesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+			CollisionMesh->bUseAsyncCooking = false;
+			CollisionMesh->bUseComplexAsSimpleCollision = false;
+			CollisionMesh->SetupAttachment(TerrainMesh);
+			CollisionMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+			CollisionMesh->SetCastShadow(false);
+			CollisionMesh->RegisterComponent();
+			// Section invisible sans collision : donne au composant des bornes couvrant le terrain (sans elle, bornes
+			// nulles a l'origine et les requetes de trace, donc les clics, ignorent la collision).
+			{
+				float MinZ = TNumericLimits<float>::Max(), MaxZ = TNumericLimits<float>::Lowest();
+				for (const float Z : GroundZ) { MinZ = FMath::Min(MinZ, Z); MaxZ = FMath::Max(MaxZ, Z); }
+				const TArray<FVector> BV = { FVector(-CellHalf, -CellHalf, MinZ - 2000.f), FVector(CellHalf, -CellHalf, MinZ - 2000.f),
+					FVector(CellHalf, CellHalf, MinZ - 2000.f), FVector(-CellHalf, CellHalf, MaxZ + 100.f) };
+				CollisionMesh->CreateMeshSection_LinearColor(0, BV, { 0, 2, 1, 0, 3, 2 }, TArray<FVector>(), TArray<FVector2D>(),
+					TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+				CollisionMesh->SetMeshSectionVisible(0, false);
+			}
+			CollisionMesh->SetCollisionConvexMeshes(Convexes);
+		}
+	}
+	SetupTerrainMaterial();
+}
+
+void AGaiaWorldGenerator::ApplyColorOverlay(const TArray<FLinearColor>& Overlay)
+{
+	// L'overlay passe par une texture lue par M_GaiaTerrain (parametres "Overlay" / "OverlayStrength") :
+	// on ne touche ni au mesh ni a sa collision a chaque pas de l'automate.
+	const int32 Res = GeneratedResolution;
+	if (!IsGenerated() || Overlay.Num() != Res * Res || !OverlayTexture || !OverlayTexture->GetPlatformData())
+	{
+		return;
+	}
+	FTexture2DMipMap& Mip = OverlayTexture->GetPlatformData()->Mips[0];
+	FColor* Texels = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+	if (!Texels)
+	{
+		Mip.BulkData.Unlock();
+		return;
+	}
+	for (int32 i = 0; i < Res * Res; ++i)
+	{
+		const FLinearColor& O = Overlay[i];
+		// Valeurs sRGB ecrites telles quelles : la texture sRGB les linearise comme le materiau linearise les sommets.
+		Texels[i] = FColor(
+			static_cast<uint8>(FMath::Clamp(O.R, 0.f, 1.f) * 255.f),
+			static_cast<uint8>(FMath::Clamp(O.G, 0.f, 1.f) * 255.f),
+			static_cast<uint8>(FMath::Clamp(O.B, 0.f, 1.f) * 255.f),
+			static_cast<uint8>(FMath::Clamp(O.A, 0.f, 1.f) * 255.f));
+	}
+	Mip.BulkData.Unlock();
+	OverlayTexture->UpdateResource();
+}
+
+void AGaiaWorldGenerator::SetupTerrainMaterial()
+{
+	// Le materiau terrain du projet remplace aussi l'ancien materiau "couleur de sommet" encore reference par
+	// les niveaux sauvegardes avant la refonte (il n'a ni grain ni overlay de flore).
+	if (!TerrainMaterial || TerrainMaterial->GetPathName().StartsWith(TEXT("/Engine/"))
+		|| TerrainMaterial->GetPathName() == UGaiaDefaults::VertexColorMaterialPath)
 	{
 		if (UMaterialInterface* ProjectMaterial = UGaiaDefaults::LoadIfExists<UMaterialInterface>(UGaiaDefaults::TerrainMaterialPath))
 		{
 			TerrainMaterial = ProjectMaterial;
 		}
 	}
-	if (TerrainMaterial)
-	{
-		TerrainMesh->SetMaterial(0, TerrainMaterial);
-	}
-}
-
-void AGaiaWorldGenerator::ApplyColorOverlay(const TArray<FLinearColor>& Overlay)
-{
-	if (!IsGenerated() || Overlay.Num() != BaseColors.Num())
+	if (!TerrainMaterial)
 	{
 		return;
 	}
-	for (int32 i = 0; i < BaseColors.Num(); ++i)
+	TerrainMesh->SetMaterial(0, TerrainMaterial);
+
+	// Texture d'overlay a la resolution de la simulation, transparente au depart (seulement en jeu).
+	UWorld* World = GetWorld();
+	if (!World || !World->IsGameWorld())
 	{
-		const FLinearColor& O = Overlay[i];
-		DisplayColors[i] = FMath::Lerp(BaseColors[i], FLinearColor(O.R, O.G, O.B, 1.f), FMath::Clamp(O.A, 0.f, 1.f));
+		return;
 	}
-	TerrainMesh->UpdateMeshSection_LinearColor(0, Vertices, Normals, UVs, DisplayColors, Tangents);
+	const int32 Res = GeneratedResolution;
+	if (!OverlayTexture || OverlayTexture->GetSizeX() != Res)
+	{
+		OverlayTexture = UTexture2D::CreateTransient(Res, Res, PF_B8G8R8A8, TEXT("GaiaBiomassOverlay"));
+		if (!OverlayTexture)
+		{
+			return;
+		}
+		OverlayTexture->SRGB = true;
+		OverlayTexture->Filter = TF_Bilinear;
+		OverlayTexture->AddressX = TA_Clamp;
+		OverlayTexture->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = OverlayTexture->GetPlatformData()->Mips[0];
+		void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memzero(Data, Res * Res * sizeof(FColor));
+		Mip.BulkData.Unlock();
+		OverlayTexture->UpdateResource();
+	}
+	TerrainMID = UMaterialInstanceDynamic::Create(TerrainMaterial, this);
+	TerrainMID->SetTextureParameterValue(TEXT("Overlay"), OverlayTexture);
+	TerrainMID->SetScalarParameterValue(TEXT("OverlayStrength"), 1.f);
+	TerrainMesh->SetMaterial(0, TerrainMID);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -463,6 +790,40 @@ FVector AGaiaWorldGenerator::GridToWorld(int32 X, int32 Y) const
 	return GetActorTransform().TransformPosition(Vertices[Index(X, Y)]);
 }
 
+bool AGaiaWorldGenerator::RaycastGround(const FVector& Origin, const FVector& Direction, FVector& OutPoint, float MaxDistance) const
+{
+	if (!IsGenerated()) { return false; }
+	const FVector Dir = Direction.GetSafeNormal();
+	// Marche le long du rayon (pas d'un tiers de cellule) puis affine par dichotomie au passage sous le sol.
+	const float Step = ActiveParams.CellSize / 3.f;
+	float PrevT = 0.f;
+	for (float T = Step; T <= MaxDistance; T += Step)
+	{
+		const FVector P = Origin + Dir * T;
+		if (!IsInsideWorld(P))
+		{
+			// Hors carte : on continue tant que le rayon peut encore y entrer.
+			PrevT = T;
+			continue;
+		}
+		if (P.Z <= GetGroundZ(P))
+		{
+			float A = PrevT, B = T;
+			for (int32 i = 0; i < 12; ++i)
+			{
+				const float M = 0.5f * (A + B);
+				const FVector PM = Origin + Dir * M;
+				(PM.Z <= GetGroundZ(PM) ? B : A) = M;
+			}
+			OutPoint = Origin + Dir * B;
+			OutPoint.Z = GetGroundZ(OutPoint);
+			return true;
+		}
+		PrevT = T;
+	}
+	return false;
+}
+
 float AGaiaWorldGenerator::GetGroundZ(const FVector& WorldLocation) const
 {
 	if (!IsGenerated()) { return GetActorLocation().Z; }
@@ -470,7 +831,7 @@ float AGaiaWorldGenerator::GetGroundZ(const FVector& WorldLocation) const
 	const float Half = (GeneratedResolution - 1) * ActiveParams.CellSize * 0.5f;
 	const float GX = (Local.X + Half) / ActiveParams.CellSize;
 	const float GY = (Local.Y + Half) / ActiveParams.CellSize;
-	const float H01 = SampleBilinear(FinalHeights01, GX, GY);
+	const float H01 = SampleGroundHeight01(GX, GY);
 	return GetActorTransform().TransformPosition(FVector(Local.X, Local.Y, H01 * ActiveParams.AltitudeScale)).Z;
 }
 

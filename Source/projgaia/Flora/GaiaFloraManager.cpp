@@ -421,9 +421,9 @@ void AGaiaFloraManager::StepCoral()
 void AGaiaFloraManager::UpdateBiomassAndOverlay()
 {
 	// Biomasse = somme ponderee des trois automates : c'est la "carte de ressources" de la partie 3.
-	static const FLinearColor MossColor(0.25f, 0.85f, 0.1f);
-	static const FLinearColor FungusColor(0.45f, 0.22f, 0.55f);
-	static const FLinearColor CoralColor(1.f, 0.45f, 0.35f);
+	static const FLinearColor MossColor(0.16f, 0.42f, 0.10f);   // vert profond : la mousse "enrichit" le sol
+	static const FLinearColor FungusColor(0.36f, 0.26f, 0.38f);
+	static const FLinearColor CoralColor(0.95f, 0.52f, 0.46f);
 
 	TotalBiomass = 0.f;
 	for (int32 i = 0; i < Biomass.Num(); ++i)
@@ -432,9 +432,9 @@ void AGaiaFloraManager::UpdateBiomassAndOverlay()
 		TotalBiomass += Biomass[i];
 
 		FLinearColor C = MossColor;
-		C.A = Moss[i] * 0.65f;
-		if (Fungus[i]) { C = FungusColor; C.A = 0.45f; }
-		if (CoralCells[i]) { C = CoralColor; C.A = 0.4f; }
+		C.A = Moss[i] * 0.32f; // discret : on lit la biomasse sans masquer les biomes
+		if (Fungus[i]) { C = FungusColor; C.A = 0.22f; }
+		if (CoralCells[i]) { C = CoralColor; C.A = 0.45f; }
 		Overlay[i] = C;
 	}
 

@@ -28,6 +28,7 @@ public:
 
 	/** Chemins des assets du projet (crees par Tools/unreal_setup_assets.py). */
 	static constexpr const TCHAR* TerrainMaterialPath = TEXT("/Game/Gaia/Materials/M_GaiaTerrain.M_GaiaTerrain");
+	static constexpr const TCHAR* WaterMaterialPath = TEXT("/Game/Gaia/Materials/M_GaiaWater.M_GaiaWater");
 	static constexpr const TCHAR* VertexColorMaterialPath = TEXT("/Game/Gaia/Materials/M_GaiaVertexColor.M_GaiaVertexColor");
 	static constexpr const TCHAR* CreatureMaterialPath = TEXT("/Game/Gaia/Materials/M_GaiaCreature.M_GaiaCreature");
 	static constexpr const TCHAR* CreatureMeshFolder = TEXT("/Game/Gaia/Meshes/Creatures");

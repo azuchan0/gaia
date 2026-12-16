@@ -3,18 +3,18 @@
 
 FLinearColor GaiaBiome::GetColor(EGaiaBiome Biome)
 {
-	// Palette lisible : l'eau en bleus, les zones fertiles en verts, les zones hostiles en ocres/gris.
+	// Palette naturelle (valeurs sRGB, linearisees par M_GaiaTerrain) : bleus d'eau, verts fertiles, ocres et gris hostiles.
 	switch (Biome)
 	{
-	case EGaiaBiome::DeepWater:	return FLinearColor(0.02f, 0.08f, 0.30f);
-	case EGaiaBiome::Reef:		return FLinearColor(0.05f, 0.35f, 0.45f);
-	case EGaiaBiome::Beach:		return FLinearColor(0.80f, 0.72f, 0.45f);
-	case EGaiaBiome::Desert:	return FLinearColor(0.75f, 0.50f, 0.22f);
-	case EGaiaBiome::Grassland:	return FLinearColor(0.35f, 0.60f, 0.18f);
-	case EGaiaBiome::Forest:	return FLinearColor(0.08f, 0.32f, 0.10f);
-	case EGaiaBiome::Swamp:		return FLinearColor(0.20f, 0.28f, 0.16f);
-	case EGaiaBiome::Mountain:	return FLinearColor(0.38f, 0.34f, 0.32f);
-	case EGaiaBiome::Snow:		return FLinearColor(0.92f, 0.94f, 0.98f);
+	case EGaiaBiome::DeepWater:	return FLinearColor(0.06f, 0.20f, 0.34f);
+	case EGaiaBiome::Reef:		return FLinearColor(0.16f, 0.44f, 0.46f);
+	case EGaiaBiome::Beach:		return FLinearColor(0.88f, 0.80f, 0.60f);
+	case EGaiaBiome::Desert:	return FLinearColor(0.80f, 0.58f, 0.34f);
+	case EGaiaBiome::Grassland:	return FLinearColor(0.40f, 0.58f, 0.20f);
+	case EGaiaBiome::Forest:	return FLinearColor(0.18f, 0.37f, 0.15f);
+	case EGaiaBiome::Swamp:		return FLinearColor(0.27f, 0.33f, 0.17f);
+	case EGaiaBiome::Mountain:	return FLinearColor(0.47f, 0.43f, 0.39f);
+	case EGaiaBiome::Snow:		return FLinearColor(0.94f, 0.96f, 0.99f);
 	default:					return FLinearColor::Black;
 	}
 }

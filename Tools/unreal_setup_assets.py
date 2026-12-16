@@ -2,6 +2,7 @@
 Projet GAIA - Mise en place des assets du projet dans l'editeur Unreal (idempotent).
 
   1. Materiaux : M_GaiaTerrain     (couleurs de biomes par sommet, sRGB -> lineaire, variation macro)
+                 M_GaiaWater       (surface de l'eau translucide, profondeur par DepthFade)
                  M_GaiaVertexColor (vegetation L-system, couleur par sommet)
                  M_GaiaCreature    (parametre "Color" x occlusion par sommet + lisere Fresnel)
      Les palettes du code C++ sont choisies "a l'oeil" (valeurs sRGB) : les materiaux les linearisent
@@ -64,20 +65,80 @@ def srgb_to_linear(mat, source, x, y, gamma=2.2):
 
 
 def build_terrain_material():
+    """Couleur des biomes par sommet (sRGB -> lineaire) modulee par deux bruits monde : grain fin et taches larges."""
     mat = fresh_material("M_GaiaTerrain")
-    vc = expr(mat, unreal.MaterialExpressionVertexColor, -900, -100)
-    lin = srgb_to_linear(mat, vc, -650, -100)
-    noise = expr(mat, unreal.MaterialExpressionNoise, -900, 150, scale=0.0025, levels=4,
-                 output_min=0.8, output_max=1.1)
-    mult = expr(mat, unreal.MaterialExpressionMultiply, -350, 0)
-    mel.connect_material_expressions(lin, "", mult, "A")
-    mel.connect_material_expressions(noise, "", mult, "B")
-    mel.connect_material_property(mult, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = expr(mat, unreal.MaterialExpressionConstant, -350, 250, r=0.9)
+    vc = expr(mat, unreal.MaterialExpressionVertexColor, -1100, -200)
+    lin = srgb_to_linear(mat, vc, -850, -200)
+    macro = expr(mat, unreal.MaterialExpressionNoise, -1100, 50, scale=0.0012, levels=3,
+                 output_min=0.88, output_max=1.08)
+    # Grain : deux echelles (taches de ~5 m et ~50 cm) pour que le sol reste vivant en vue rapprochee.
+    mid = expr(mat, unreal.MaterialExpressionNoise, -1300, 300, scale=0.006, levels=3,
+               output_min=0.72, output_max=1.12)
+    fine = expr(mat, unreal.MaterialExpressionNoise, -1300, 500, scale=0.05, levels=2,
+                output_min=0.82, output_max=1.06)
+    grain = expr(mat, unreal.MaterialExpressionMultiply, -1100, 400)
+    mel.connect_material_expressions(mid, "", grain, "A")
+    mel.connect_material_expressions(fine, "", grain, "B")
+    # Biomasse de la flore : texture dynamique ecrite par le jeu (1 texel = 1 cellule), alpha = intensite.
+    overlay = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1100, -500, parameter_name="Overlay",
+                   texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture"))
+    strength = expr(mat, unreal.MaterialExpressionScalarParameter, -1100, -650, parameter_name="OverlayStrength",
+                     default_value=0.0)
+    alpha = expr(mat, unreal.MaterialExpressionMultiply, -850, -550)
+    mel.connect_material_expressions(overlay, "A", alpha, "A")
+    mel.connect_material_expressions(strength, "", alpha, "B")
+    mix = expr(mat, unreal.MaterialExpressionLinearInterpolate, -700, -300)
+    mel.connect_material_expressions(lin, "", mix, "A")
+    mel.connect_material_expressions(overlay, "RGB", mix, "B")
+    mel.connect_material_expressions(alpha, "", mix, "Alpha")
+    m1 = expr(mat, unreal.MaterialExpressionMultiply, -600, -100)
+    mel.connect_material_expressions(mix, "", m1, "A")
+    mel.connect_material_expressions(macro, "", m1, "B")
+    m2 = expr(mat, unreal.MaterialExpressionMultiply, -400, 0)
+    mel.connect_material_expressions(m1, "", m2, "A")
+    mel.connect_material_expressions(grain, "", m2, "B")
+    mel.connect_material_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = expr(mat, unreal.MaterialExpressionConstant, -400, 250, r=0.92)
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = expr(mat, unreal.MaterialExpressionConstant, -400, 350, r=0.3)
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     log("Materiau M_GaiaTerrain cree")
+
+
+def build_water_material():
+    """Surface de l'eau translucide : couleur et opacite selon l'epaisseur d'eau (DepthFade), reflets du ciel."""
+    mat = fresh_material("M_GaiaWater")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    depth = expr(mat, unreal.MaterialExpressionDepthFade, -1000, 0, fade_distance_default=700.0, opacity_default=1.0)
+    shallow = expr(mat, unreal.MaterialExpressionConstant3Vector, -1000, -250,
+                   constant=unreal.LinearColor(0.03, 0.22, 0.24, 1.0))
+    deep = expr(mat, unreal.MaterialExpressionConstant3Vector, -1000, -400,
+                constant=unreal.LinearColor(0.005, 0.03, 0.08, 1.0))
+    color = expr(mat, unreal.MaterialExpressionLinearInterpolate, -650, -300)
+    mel.connect_material_expressions(shallow, "", color, "A")
+    mel.connect_material_expressions(deep, "", color, "B")
+    mel.connect_material_expressions(depth, "", color, "Alpha")
+    mel.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    # Opacite : 0.25 au bord (on voit le sable), 0.88 au large ; le Fresnel rend l'eau plus opaque en vue rasante.
+    op = expr(mat, unreal.MaterialExpressionLinearInterpolate, -650, 50)
+    op.set_editor_property("const_a", 0.25)
+    op.set_editor_property("const_b", 0.88)
+    mel.connect_material_expressions(depth, "", op, "Alpha")
+    fres = expr(mat, unreal.MaterialExpressionFresnel, -650, 250, exponent=4.0, base_reflect_fraction=0.05)
+    op2 = expr(mat, unreal.MaterialExpressionMax, -400, 100)
+    mel.connect_material_expressions(op, "", op2, "A")
+    mel.connect_material_expressions(fres, "", op2, "B")
+    mel.connect_material_property(op2, "", unreal.MaterialProperty.MP_OPACITY)
+    rough = expr(mat, unreal.MaterialExpressionConstant, -400, 300, r=0.06)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = expr(mat, unreal.MaterialExpressionConstant, -400, 400, r=0.9)
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    log("Materiau M_GaiaWater cree")
 
 
 def build_vertex_color_material():
@@ -269,6 +330,7 @@ def main():
         eal.make_directory(d)
     if "materials" in steps:
         build_terrain_material()
+        build_water_material()
         build_vertex_color_material()
         build_creature_material()
     if "import" in steps:

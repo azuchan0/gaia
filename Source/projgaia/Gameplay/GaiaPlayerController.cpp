@@ -1,5 +1,7 @@
 // Projet GAIA - Gameplay : implementation des controles.
 #include "Gameplay/GaiaPlayerController.h"
+#include "Core/GaiaEcosystemSubsystem.h"
+#include "World/GaiaWorldGenerator.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -142,14 +144,24 @@ void AGaiaPlayerController::OnCommand()
 	}
 	LastCommandTime = Now;
 
+	// Creatures et plantes sont cliquables par leur collision ; le sol, par intersection avec le relief genere.
 	FHitResult Hit;
-	if (!GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	const bool bHitSomething = GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	AActor* HitActor = bHitSomething ? Hit.GetActor() : nullptr;
+	if (!Cast<AGaiaCreature>(HitActor) && !Cast<AGaiaPlant>(HitActor))
 	{
-		return;
+		FVector Origin, Direction, Ground;
+		const UGaiaEcosystemSubsystem* Eco = GetWorld()->GetSubsystem<UGaiaEcosystemSubsystem>();
+		AGaiaWorldGenerator* Gen = Eco ? Eco->GetWorldGenerator() : nullptr;
+		if (!Gen || !DeprojectMousePositionToWorld(Origin, Direction) || !Gen->RaycastGround(Origin, Direction, Ground))
+		{
+			return;
+		}
+		Hit.ImpactPoint = Ground;
+		HitActor = nullptr;
 	}
 
 	// Action contextuelle selon ce qui est sous le curseur.
-	AActor* HitActor = Hit.GetActor();
 	if (AGaiaCreature* Other = Cast<AGaiaCreature>(HitActor))
 	{
 		if (Other != Creature && !Other->IsDead())
