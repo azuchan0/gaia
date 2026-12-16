@@ -239,8 +239,71 @@ def build_level():
             gen.set_editor_property("terrain_material", terrain_mat)
         gen.generate()
         log(f"Monde de l'apercu regenere ({gen.get_actor_label()})")
+    add_level_lighting(eas)
     les.save_current_level()
     log(f"Niveau {MAP_PATH} enregistre")
+
+
+def add_level_lighting(eas):
+    """Enregistre soleil, ciel, lumiere d'ambiance, brouillard et exposition dans le niveau.
+
+    Memes reglages que AGaiaGameMode::EnsureEnvironment, qui ne cree ces acteurs en jeu
+    que s'ils manquent : sans eux, le viewport de l'editeur reste noir.
+    """
+    actors = eas.get_all_level_actors()
+
+    def has(cls):
+        return any(isinstance(a, cls) for a in actors)
+
+    movable = unreal.ComponentMobility.MOVABLE
+    if not has(unreal.DirectionalLight):
+        sun = eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 10000), unreal.Rotator(0.0, -36.0, 128.0))
+        sun.set_actor_label("Gaia_Soleil")
+        comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
+        comp.set_mobility(movable)
+        comp.set_intensity(9.0)
+        comp.set_light_color(unreal.LinearColor(1.0, 0.95, 0.86, 1.0))
+        comp.set_editor_property("atmosphere_sun_light", True)
+        log("Soleil ajoute au niveau")
+    if not has(unreal.SkyAtmosphere):
+        eas.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0)).set_actor_label("Gaia_Ciel")
+        log("Atmosphere ajoutee au niveau")
+    if not has(unreal.SkyLight):
+        sky = eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 5000))
+        sky.set_actor_label("Gaia_LumiereCiel")
+        comp = sky.get_component_by_class(unreal.SkyLightComponent)
+        comp.set_mobility(movable)
+        comp.set_editor_property("real_time_capture", True)
+        log("Lumiere du ciel ajoutee au niveau")
+    if not has(unreal.ExponentialHeightFog):
+        fog = eas.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
+        fog.set_actor_label("Gaia_Brume")
+        comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+        comp.set_fog_density(0.0018)
+        comp.set_fog_height_falloff(0.35)
+        comp.set_start_distance(6000.0)
+        comp.set_fog_inscattering_color(unreal.LinearColor(0.32, 0.45, 0.62, 1.0))
+        log("Brume ajoutee au niveau")
+    if not has(unreal.PostProcessVolume):
+        ppv = eas.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
+        ppv.set_actor_label("Gaia_Exposition")
+        ppv.set_editor_property("unbound", True)
+        st = ppv.get_editor_property("settings")
+        for name, value in [
+            ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
+            ("auto_exposure_apply_physical_camera_exposure", False),
+            ("auto_exposure_bias", -1.5),
+            ("vignette_intensity", 0.3),
+            ("color_saturation", unreal.Vector4(1.08, 1.08, 1.08, 1.0)),
+            ("color_contrast", unreal.Vector4(1.06, 1.06, 1.06, 1.0)),
+            ("ambient_occlusion_intensity", 0.6),
+            ("bloom_intensity", 0.35),
+            ("motion_blur_amount", 0.0),
+        ]:
+            st.set_editor_property("override_" + name, True)
+            st.set_editor_property(name, value)
+        ppv.set_editor_property("settings", st)
+        log("Volume d'exposition ajoute au niveau")
 
 
 def import_landscape_textures(world_dir):
