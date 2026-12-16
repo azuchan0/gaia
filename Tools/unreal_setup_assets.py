@@ -232,6 +232,13 @@ def build_level():
         gen = eas.spawn_actor_from_class(gen_class, unreal.Vector(0, 0, 0))
         gen.set_actor_label("GaiaWorldGenerator")
         log("Generateur de monde pose dans le niveau")
+    # Regenere le monde de l'apercu editeur avec le materiau terrain courant (le maillage est serialise dans le niveau).
+    terrain_mat = unreal.load_asset(f"{MAT_DIR}/M_GaiaTerrain")
+    for gen in [a for a in eas.get_all_level_actors() if a.get_class() == gen_class]:
+        if terrain_mat:
+            gen.set_editor_property("terrain_material", terrain_mat)
+        gen.generate()
+        log(f"Monde de l'apercu regenere ({gen.get_actor_label()})")
     les.save_current_level()
     log(f"Niveau {MAP_PATH} enregistre")
 
