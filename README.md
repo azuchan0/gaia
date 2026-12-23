@@ -148,16 +148,9 @@ and materials.
 
 ### Rebuilding a world as a Landscape
 
-1. **Landscape > Import from File**: `Saved/Gaia/World_<preset>_<seed>/heightmap_16bit.png`
-   (or `Docs/data/World_Temperate_Pangaea_2024`).
+1. **Landscape > Import from File**: `Saved/Gaia/World_<preset>_<seed>/heightmap_16bit.png`.
 2. Scale: the `Scale X/Y` and `Scale Z` values from `params.txt` (e.g. 400 / 400 / 12.7).
 3. Material: `M_GaiaLandscape`, with `SizeQuads` = heightmap resolution − 1 (127).
-
-## Documents
-
-* `Docs/Dossier_artistique_GAIA.pdf`: art book (references, concept, process, screenshots, critical review), in French.
-* `Docs/data/`: fitness curve, death log, reference world exports.
-* `Docs/img/`: screenshots and contact sheets.
 
 ## Note
 
