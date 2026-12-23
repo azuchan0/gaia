@@ -127,7 +127,6 @@ Communication uses delegates (`OnCreatureDied`, `OnLevelUp`, `OnMutationApplied`
 | `unreal_setup_assets.py` | in-editor: materials, kit and vegetation import, Landscape textures, FBX export, level and lighting |
 | `capture_session.ps1` | automated sessions (4 worlds + 10 min of evolution): screenshots + CSV into `Docs/data` |
 | `render_meshes.py` | mesh contact sheets |
-| `build_dossier.py` | builds `Docs/Dossier_artistique_GAIA.pdf` (art book, in French) |
 
 Re-run the asset setup (editor closed):
 
